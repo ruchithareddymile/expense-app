@@ -1,10 +1,40 @@
-from fastapi import FastAPI
+from __future__ import annotations
+
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Optional
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 
 app = FastAPI()
 
+# SQLite file stored next to this file
 DB_PATH = Path(__file__).parent / "expenses.db"
+
+
+class TransactionCreate(BaseModel):
+    amount: float = Field(..., gt=0)
+    category: str = Field(..., min_length=1, max_length=50)
+    type: str = Field(..., pattern="^(income|expense)$")
+    note: Optional[str] = Field(default=None, max_length=200)
+
+
+class Transaction(TransactionCreate):
+    id: int
+    created_at: str
+
+
+# Allow the Vite dev server to call this API from the browser
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"] ,
+    allow_headers=["*"] ,
+)
 
 
 def init_db() -> None:
@@ -27,11 +57,74 @@ def init_db() -> None:
         conn.commit()
 
 
+def get_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
 
 
 @app.get("/")
-def root():
+def root() -> dict[str, str]:
     return {"message": "Backend is running"}
+
+
+@app.get("/transactions")
+def list_transactions() -> dict[str, Any]:
+    """Return all saved transactions (latest first)."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, amount, category, type, note, created_at
+            FROM transactions
+            ORDER BY datetime(created_at) DESC, id DESC;
+            """
+        ).fetchall()
+
+    items = [dict(r) for r in rows]
+    return {"count": len(items), "items": items}
+
+
+@app.post("/transactions", status_code=201)
+def create_transaction(payload: TransactionCreate) -> Transaction:
+    """Create a transaction row and return the saved record."""
+    created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    try:
+        with get_conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO transactions (amount, category, type, note, created_at)
+                VALUES (?, ?, ?, ?, ?);
+                """,
+                (
+                    float(payload.amount),
+                    payload.category.strip(),
+                    payload.type,
+                    payload.note.strip() if payload.note else None,
+                    created_at,
+                ),
+            )
+            new_id = int(cur.lastrowid)
+            conn.commit()
+
+            row = conn.execute(
+                """
+                SELECT id, amount, category, type, note, created_at
+                FROM transactions
+                WHERE id = ?;
+                """,
+                (new_id,),
+            ).fetchone()
+
+        if row is None:
+            raise HTTPException(status_code=500, detail="Failed to read saved transaction")
+
+        return Transaction(**dict(row))
+
+    except sqlite3.Error as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
