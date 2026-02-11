@@ -1,0 +1,7 @@
+# Abstract
+
+This project focuses on developing a Smart Expense Management Web Application that helps users track and understand their personal financial activities. Many individuals record expenses casually or depend on memory, which often leads to poor awareness of spending patterns. The purpose of this project is to build a structured system that not only records income and expenses but also provides meaningful financial insights.
+
+The application is implemented using a full stack architecture with React for the frontend, FastAPI for the backend, and SQLite for data storage. Users can enter transactions including amount, category, date, and optional notes. The system stores this information persistently and calculates the available balance automatically. It also allows users to filter transactions by different time ranges such as today, this week, and this month to better analyze spending trends.
+
+An important component of this project is the budget monitoring feature. Users can define spending limits, and the system evaluates recorded transactions against those limits. When spending approaches or exceeds the defined threshold, the application generates alerts. In addition, the system supports comparison of spending behavior across different periods to help users identify changes in financial patterns. Overall, this project aims to move beyond simple expense tracking and provide a smarter approach to financial awareness.
