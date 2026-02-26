@@ -151,3 +151,9 @@ I will add backend tests that prove:
 - Saving a monthly budget works
 - When expenses cross the limit, over_budget becomes true and remaining becomes negative
 - Income does not increase monthly spending
+
+## Sources:
+- Date and Time functions, SQLite.
+  https://www.sqlite.org/lang_datefunc.html
+- How to GROUP BY Month and year in SQLite.
+  https://www.geeksforgeeks.org/sqlite/how-to-group-by-month-and-year-in-sqlite/
