@@ -63,6 +63,27 @@ def get_conn() -> sqlite3.Connection:
     return conn
 
 
+def get_summary_totals() -> dict[str, float]:
+    """Compute total income, total expenses, and available balance."""
+    with get_conn() as conn:
+        income_row = conn.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'income';"
+        ).fetchone()
+        expense_row = conn.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'expense';"
+        ).fetchone()
+
+    income_total = float(income_row["total"] if income_row else 0)
+    expense_total = float(expense_row["total"] if expense_row else 0)
+    balance = income_total - expense_total
+
+    return {
+        "income_total": income_total,
+        "expense_total": expense_total,
+        "balance": balance,
+    }
+
+
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
