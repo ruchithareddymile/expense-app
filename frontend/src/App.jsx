@@ -86,6 +86,26 @@ function App() {
         Track income and expenses
       </p>
 
+      {/* Summary (layout only for now) */}
+      <div className="summaryCard">
+        <div className="summaryHeader">
+          <div className="summaryLabel">Available Balance</div>
+          <div className="summaryValue">$0.00</div>
+        </div>
+
+        <div className="summaryGrid">
+          <div className="summaryMiniCard">
+            <div className="summaryMiniLabel">Total Income</div>
+            <div className="summaryMiniValue">$0.00</div>
+          </div>
+
+          <div className="summaryMiniCard">
+            <div className="summaryMiniLabel">Total Expenses</div>
+            <div className="summaryMiniValue">$0.00</div>
+          </div>
+        </div>
+      </div>
+
       <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12, marginTop: 16 }}>
         <label style={{ display: 'grid', gap: 6 }}>
           Type
