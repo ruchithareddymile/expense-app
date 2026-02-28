@@ -13,11 +13,31 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [summary, setSummary] = useState({ income_total: 0, expense_total: 0, balance: 0 })
 
   const isFormValid = useMemo(() => {
     const amt = Number(amount)
     return Number.isFinite(amt) && amt > 0 && category.trim().length > 0
   }, [amount, category])
+
+  async function loadSummary() {
+    setError('')
+
+    try {
+      const res = await fetch(`${API_BASE}/summary`)
+      if (!res.ok) {
+        throw new Error(`GET /summary failed (${res.status})`)
+      }
+      const data = await res.json()
+      setSummary({
+        income_total: Number(data.income_total) || 0,
+        expense_total: Number(data.expense_total) || 0,
+        balance: Number(data.balance) || 0,
+      })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load summary')
+    }
+  }
 
   async function loadTransactions() {
     setLoading(true)
@@ -38,6 +58,7 @@ function App() {
   }
 
   useEffect(() => {
+    loadSummary()
     loadTransactions()
   }, [])
 
@@ -72,6 +93,7 @@ function App() {
       setCategory('')
       setNote('')
       await loadTransactions()
+      await loadSummary()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save transaction')
     } finally {
@@ -90,18 +112,18 @@ function App() {
       <div className="summaryCard">
         <div className="summaryHeader">
           <div className="summaryLabel">Available Balance</div>
-          <div className="summaryValue">$0.00</div>
+          <div className="summaryValue">${summary.balance.toFixed(2)}</div>
         </div>
 
         <div className="summaryGrid">
           <div className="summaryMiniCard">
             <div className="summaryMiniLabel">Total Income</div>
-            <div className="summaryMiniValue">$0.00</div>
+            <div className="summaryMiniValue">${summary.income_total.toFixed(2)}</div>
           </div>
 
           <div className="summaryMiniCard">
             <div className="summaryMiniLabel">Total Expenses</div>
-            <div className="summaryMiniValue">$0.00</div>
+            <div className="summaryMiniValue">${summary.expense_total.toFixed(2)}</div>
           </div>
         </div>
       </div>
@@ -152,7 +174,14 @@ function App() {
 
       <div style={{ marginTop: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <h2 style={{ margin: 0 }}>Transactions</h2>
-        <button type="button" onClick={loadTransactions} disabled={loading}>
+        <button
+          type="button"
+          onClick={async () => {
+            await loadSummary()
+            await loadTransactions()
+          }}
+          disabled={loading}
+        >
           {loading ? 'Loading…' : 'Refresh'}
         </button>
       </div>
