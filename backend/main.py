@@ -89,9 +89,16 @@ def on_startup() -> None:
     init_db()
 
 
+
 @app.get("/")
 def root() -> dict[str, str]:
     return {"message": "Backend is running"}
+
+
+@app.get("/summary")
+def get_summary() -> dict[str, float]:
+    """Return total income, total expenses, and available balance."""
+    return get_summary_totals()
 
 
 @app.get("/transactions")
