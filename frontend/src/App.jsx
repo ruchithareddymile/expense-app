@@ -1,12 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 
+
+const CATEGORIES = [
+  'Food',
+  'Groceries',
+  'Rent',
+  'Internet',
+  'Utilities',
+  'Transport',
+  'Shopping',
+  'Health',
+  'Entertainment',
+  'Other',
+]
 const API_BASE = 'http://127.0.0.1:8000'
 
 function App() {
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
-  const [category, setCategory] = useState('')
+  const [category, setCategory] = useState('Other')
   const [note, setNote] = useState('')
 
   const [items, setItems] = useState([])
@@ -90,7 +103,7 @@ function App() {
 
       // Clear the form and refresh the list from the database
       setAmount('')
-      setCategory('')
+      setCategory('Other')
       setNote('')
       await loadTransactions()
       await loadSummary()
@@ -149,11 +162,13 @@ function App() {
 
         <label style={{ display: 'grid', gap: 6 }}>
           Category
-          <input
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            placeholder="e.g., Groceries"
-          />
+          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            {CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </label>
 
         <label style={{ display: 'grid', gap: 6 }}>
