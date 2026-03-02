@@ -27,6 +27,11 @@ class Transaction(TransactionCreate):
     created_at: str
 
 
+# Budget models
+class BudgetSet(BaseModel):
+    monthly_limit: float = Field(..., gt=0)
+
+
 # Allow the Vite dev server to call this API from the browser
 app.add_middleware(
     CORSMiddleware,
@@ -108,6 +113,47 @@ def root() -> dict[str, str]:
 def get_summary() -> dict[str, float]:
     """Return total income, total expenses, and available balance."""
     return get_summary_totals()
+
+
+# --- Budget endpoints ---
+
+@app.get("/budget")
+def get_budget() -> dict[str, Optional[float]]:
+    """Return the saved global monthly budget, or None if not set."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT monthly_limit FROM budget WHERE id = 1;"
+        ).fetchone()
+
+    if row is None:
+        return {"monthly_limit": None}
+
+    return {"monthly_limit": float(row["monthly_limit"])}
+
+
+@app.post("/budget", status_code=201)
+def set_budget(payload: BudgetSet) -> dict[str, float]:
+    """Save (insert or update) the global monthly budget."""
+    updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    try:
+        with get_conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO budget (id, monthly_limit, updated_at)
+                VALUES (1, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    monthly_limit = excluded.monthly_limit,
+                    updated_at = excluded.updated_at;
+                """,
+                (float(payload.monthly_limit), updated_at),
+            )
+            conn.commit()
+
+        return {"monthly_limit": float(payload.monthly_limit)}
+
+    except sqlite3.Error as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
 
 @app.get("/transactions")
