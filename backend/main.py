@@ -54,6 +54,15 @@ def init_db() -> None:
             );
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS budget (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                monthly_limit REAL NOT NULL CHECK (monthly_limit > 0),
+                updated_at TEXT NOT NULL
+            );
+            """
+        )
         conn.commit()
 
 
