@@ -59,6 +59,44 @@ function App() {
     }
   }
 
+  async function loadBudget() {
+    setError('')
+
+    try {
+      const res = await fetch(`${API_BASE}/budget`)
+      if (!res.ok) {
+        throw new Error(`GET /budget failed (${res.status})`)
+      }
+      const data = await res.json()
+
+      if (data && data.monthly_limit !== null && data.monthly_limit !== undefined) {
+        setMonthlyLimit(String(data.monthly_limit))
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load budget')
+    }
+  }
+
+  async function loadBudgetStatus() {
+    setError('')
+
+    try {
+      const res = await fetch(`${API_BASE}/budget/status`)
+      if (!res.ok) {
+        throw new Error(`GET /budget/status failed (${res.status})`)
+      }
+      const data = await res.json()
+      setBudgetStatus({
+        monthly_limit: data.monthly_limit ?? null,
+        spent_this_month: Number(data.spent_this_month) || 0,
+        remaining: data.remaining ?? null,
+        over_budget: data.over_budget ?? null,
+      })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load budget status')
+    }
+  }
+
   async function loadTransactions() {
     setLoading(true)
     setError('')
@@ -79,6 +117,8 @@ function App() {
 
   useEffect(() => {
     loadSummary()
+    loadBudget()
+    loadBudgetStatus()
     loadTransactions()
   }, [])
 
@@ -114,6 +154,7 @@ function App() {
       setNote('')
       await loadTransactions()
       await loadSummary()
+      await loadBudgetStatus()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save transaction')
     } finally {
@@ -121,10 +162,34 @@ function App() {
     }
   }
 
-  function handleSaveBudget(e) {
+  async function handleSaveBudget(e) {
     e.preventDefault()
-    // Commit 14 will add the API call and refresh logic.
-    setBudgetStatus((prev) => ({ ...prev, monthly_limit: Number(monthlyLimit) || null }))
+
+    const limitNum = Number(monthlyLimit)
+    if (!Number.isFinite(limitNum) || limitNum <= 0) {
+      setError('Monthly limit must be a number greater than 0')
+      return
+    }
+
+    setError('')
+
+    try {
+      const res = await fetch(`${API_BASE}/budget`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monthly_limit: limitNum }),
+      })
+
+      if (!res.ok) {
+        const text = await res.text()
+        throw new Error(`POST /budget failed (${res.status}): ${text}`)
+      }
+
+      await loadBudget()
+      await loadBudgetStatus()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save budget')
+    }
   }
 
   return (
@@ -262,6 +327,7 @@ function App() {
           type="button"
           onClick={async () => {
             await loadSummary()
+            await loadBudgetStatus()
             await loadTransactions()
           }}
           disabled={loading}
