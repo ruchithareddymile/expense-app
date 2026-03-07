@@ -75,3 +75,33 @@ def test_budget_saves_and_loads(tmp_path):
     data = r.json()
 
     assert data["monthly_limit"] == 100
+
+def test_over_budget_becomes_true(tmp_path):
+    client = make_client(tmp_path)
+
+    set_budget(client, 100)
+    create_txn(client, 40, "Food", "expense")
+    create_txn(client, 70, "Food", "expense")
+
+    r = client.get("/budget/status")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["monthly_limit"] == 100
+    assert data["spent_this_month"] == 110
+    assert data["remaining"] == -10
+    assert data["over_budget"] is True
+
+
+def test_income_does_not_affect_monthly_spent(tmp_path):
+    client = make_client(tmp_path)
+
+    set_budget(client, 100)
+    create_txn(client, 40, "Food", "expense")
+    create_txn(client, 500, "Salary", "income")
+
+    r = client.get("/budget/status")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["spent_this_month"] == 40
