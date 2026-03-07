@@ -4,7 +4,7 @@
 **Smart Expense Management Web Application with Budget Monitoring**
 
 
-## 1. What Will I Investigate?
+## 1. Introduction
 
 In this project, I am investigating how to design and build a structured expense management system that helps users record their financial transactions and also monitor their spending through budgeting and basic analysis tools.
 
@@ -18,7 +18,7 @@ More specifically, I am investigating:
 The goal of this investigation is to develop a system that goes beyond simple expense recording and supports better financial awareness.
 
 
-## 2. What Are the Sub-Goals or Objectives?
+## 2. Objectives
 
 To support the main investigation, the project includes the following objectives:
 
@@ -33,7 +33,7 @@ To support the main investigation, the project includes the following objectives
 
 Each objective supports the overall goal of creating a smart and structured financial tracking system.
 
-## 3. How Will I Carry Out the Project Work?
+## 3. Approach
 
 The project will be completed over multiple review cycles with clear milestones.
 
@@ -53,7 +53,7 @@ The project will be completed over multiple review cycles with clear milestones.
 
 All development follows the required GitHub workflow using issues, branches, and pull requests.
 
-## 4. What Results Do I Expect the Project to Produce?
+## 4. Expected Results
 
 The result of my study is a complete and functional expense management web application that demonstrates structured financial tracking and rule-based budgeting.
 
@@ -68,7 +68,7 @@ Expected outcomes include:
 
 This project demonstrates key computing concepts such as data modeling, API development, system integration, and user interface design.
 
-## 5. How Will I Evaluate the Results?
+## 5. Evaluation
 
 The success of the project will be evaluated based on the following criteria:
 
