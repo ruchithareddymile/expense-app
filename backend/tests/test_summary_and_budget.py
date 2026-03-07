@@ -32,6 +32,12 @@ def create_txn(client: TestClient, amount: float, category: str, txn_type: str, 
     return r.json()
 
 
+def set_budget(client: TestClient, monthly_limit: float):
+    r = client.post("/budget", json={"monthly_limit": monthly_limit})
+    assert r.status_code == 201
+    return r.json()
+
+
 def test_summary_empty_db_returns_zeros(tmp_path):
     client = make_client(tmp_path)
 
@@ -57,3 +63,15 @@ def test_summary_updates_after_income_and_expense(tmp_path):
     assert data["income_total"] == 250
     assert data["expense_total"] == 300
     assert data["balance"] == -50
+
+
+def test_budget_saves_and_loads(tmp_path):
+    client = make_client(tmp_path)
+
+    set_budget(client, 100)
+
+    r = client.get("/budget")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["monthly_limit"] == 100
