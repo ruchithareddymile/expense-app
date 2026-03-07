@@ -1,0 +1,59 @@
+import os
+import importlib
+import sys
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+
+def make_client(tmp_path):
+    """Create a TestClient backed by a fresh temporary SQLite DB."""
+    test_db = tmp_path / "test_expenses.db"
+    os.environ["EXPENSE_DB_PATH"] = str(test_db)
+
+    # Add backend/ to Python path so we can import main.py normally
+    backend_dir = Path(__file__).resolve().parents[1]
+    if str(backend_dir) not in sys.path:
+        sys.path.insert(0, str(backend_dir))
+
+    import main
+    importlib.reload(main)
+
+    main.init_db()
+    return TestClient(main.app)
+
+
+def create_txn(client: TestClient, amount: float, category: str, txn_type: str, note=None):
+    r = client.post(
+        "/transactions",
+        json={"amount": amount, "category": category, "type": txn_type, "note": note},
+    )
+    assert r.status_code == 201
+    return r.json()
+
+
+def test_summary_empty_db_returns_zeros(tmp_path):
+    client = make_client(tmp_path)
+
+    r = client.get("/summary")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["income_total"] == 0
+    assert data["expense_total"] == 0
+    assert data["balance"] == 0
+
+
+def test_summary_updates_after_income_and_expense(tmp_path):
+    client = make_client(tmp_path)
+
+    create_txn(client, 250, "Other", "income")
+    create_txn(client, 300, "Food", "expense")
+
+    r = client.get("/summary")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["income_total"] == 250
+    assert data["expense_total"] == 300
+    assert data["balance"] == -50
