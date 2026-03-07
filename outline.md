@@ -6,17 +6,9 @@
 
 ## 1. Introduction
 
-In this project, I am investigating how to design and build a structured expense management system that helps users record their financial transactions and also monitor their spending through budgeting and basic analysis tools.
+In this project, I am investigating how to design and build a structured expense tracking web application that helps users record income and expenses in one place. I want to understand how a frontend, backend, and database connect in a full stack system so transactions are stored correctly, retrieved reliably, and shown back to the user.
 
-More specifically, I am investigating:
-
-- How to build a full stack expense tracking web application  
-- How to properly connect a frontend, backend, and database  
-- How to integrate a budget monitoring system into transaction tracking  
-- How to provide meaningful spending insights using stored financial data  
-
-The goal of this investigation is to develop a system that goes beyond simple expense recording and supports better financial awareness.
-
+The overall goal is to go beyond only saving expenses and also support better financial awareness. The app will show totals like total income, total expenses, and available balance, and it will include monthly budgeting so users can compare current month spending with a limit.
 
 ## 2. Objectives
 
