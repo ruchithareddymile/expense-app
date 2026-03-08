@@ -20,23 +20,11 @@ As the project continues, I plan to improve the app with features like time base
 
 ## 3. Approach
 
-The project will be completed over multiple review cycles with clear milestones.
+I am building this project in review cycles and each cycle will have a small milestone. I will follow the GitHub workflow for each task by creating an issue, working on a separate branch, making incremental commits, opening a pull request, and then merging after review.
 
-### Review Cycle Plan
+For the technical approach, the frontend is built using React and the backend is built using FastAPI. SQLite is used to store transactions and budget data, and the frontend talks to the backend through REST API endpoints. In Review Cycle 1, I built the base prototype for adding and listing transactions with database storage. In Review Cycle 2, I added summary totals, predefined categories, a monthly budget feature, and backend tests to prove the calculations work.
 
-- **Review Cycle 1:** Build a working prototype with transaction entry, summary calculations, and database integration  
-- **Review Cycle 2:** Add filtering features and implement spending visualizations  
-- **Review Cycle 3:** Develop budget monitoring and alert mechanisms  
-- **Review Cycle 4:** Refactor the system, improve structure and usability, and finalize documentation  
-
-### Technologies Used
-
-- React for frontend development  
-- FastAPI for backend development  
-- SQLite for data storage  
-- REST APIs for communication between frontend and backend  
-
-All development follows the required GitHub workflow using issues, branches, and pull requests.
+In Review Cycle 3, I plan to add time based filtering, category based budget alerts and spending visualizations so the user can view their spending patterns more easily. In Review Cycle 4, I plan to improve validation, improve usability, polish the UI, and complete final documentation and testing.
 
 ## 4. Expected Results
 
