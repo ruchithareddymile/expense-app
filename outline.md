@@ -12,18 +12,11 @@ The overall goal is to go beyond only saving expenses and also support better fi
 
 ## 2. Objectives
 
-To support the main investigation, the project includes the following objectives:
+The main objective of this project is to build a working expense tracker that can store transactions and give useful financial totals to the user. The system should support adding income and expenses, saving them in a database, and showing summary values like total income, total expenses, and available balance.
 
-- Design a database structure to store income and expense transactions  
-- Develop backend APIs to add, retrieve, and summarize transaction data  
-- Build a clean and user-friendly frontend interface  
-- Automatically calculate total income, total expenses, and available balance  
-- Implement filtering options such as today, this week, this month, and yearly views  
-- Develop a budget feature where users can set spending limits  
-- Create alerts when spending reaches or exceeds defined budget limits  
-- Add simple visualizations to show spending by category  
+The system should also support categories so the user can select a predefined category while adding a transaction, like Food, Groceries, Rent, and Utilities. This helps keep the data consistent and makes it easier to understand spending patterns later.
 
-Each objective supports the overall goal of creating a smart and structured financial tracking system.
+As the project continues, I plan to improve the app with features like time based filtering, category based monthly budgets, and alerts when spending reaches or exceeds the budget set by the user. I will also keep improving validation and testing so the application becomes more reliable and closer to a quality web application by the end of the remaining review cycles.
 
 ## 3. Approach
 
