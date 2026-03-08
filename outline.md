@@ -34,13 +34,6 @@ I also expect the application to support budgeting and insights features that im
 
 ## 5. Evaluation
 
-The success of the project will be evaluated based on the following criteria:
+I will evaluate the project by checking that the application works correctly end to end, from saving transactions to showing results in the UI. The main checks are that transactions are stored and retrieved reliably from the database, and that calculations like total income, total expenses, available balance, and monthly spending totals are correct.
 
-- Transactions are correctly stored and retrieved from the database  
-- Income, expense, and balance calculations are accurate  
-- Budget alerts trigger correctly when limits are reached or exceeded  
-- Filtering by time range works properly  
-- Visualizations correctly reflect stored data  
-- The system runs smoothly without major errors  
-
-Testing will include manual functional testing and checking different edge cases such as large values, zero values, and invalid inputs. If the system performs as expected and meets these conditions, the project will be considered successful.
+I will also evaluate the budgeting and insights features based on expected behavior. This includes confirming that budget alerts trigger when spending reaches or exceeds a limit, that time based filters return the correct transactions, and that visualizations match the stored data. For validation, I will use automated backend tests using pytest and manual testing through the UI with different inputs like large values, invalid values, and empty state cases.
