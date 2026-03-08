@@ -28,18 +28,9 @@ In Review Cycle 3, I plan to add time based filtering, category based budget ale
 
 ## 4. Expected Results
 
-The result of my study is a complete and functional expense management web application that demonstrates structured financial tracking and rule-based budgeting.
+At the end of this project, I expect to have a working and complete expense tracker web application that can record income and expenses, store them in a database, and display them back to the user reliably. The system will produce clear summary totals such as total income, total expenses, and available balance, so the user can quickly understand their overall financial state.
 
-Expected outcomes include:
-
-- Implementation of a full stack web application  
-- A database-driven transaction system  
-- Automatic and accurate balance calculations  
-- A working budget alert system  
-- Visual representation of spending patterns  
-- A structured system design that can be extended in the future  
-
-This project demonstrates key computing concepts such as data modeling, API development, system integration, and user interface design.
+I also expect the application to support budgeting and insights features that improve decision making. This includes monthly budget monitoring with alerts when spending reaches or exceeds the limit, time based filtering to view transactions for different ranges, and spending visualizations to help users understand where their money goes across categories. Overall, the final result will demonstrate full stack development with clean API integration, consistent data storage, and a usable interface that can be extended further.
 
 ## 5. Evaluation
 
