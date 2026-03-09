@@ -15,3 +15,9 @@ The primary goal of this project is to create a web based system that allows use
 Beyond basic tracking, this project introduces a budget alert mechanism. Users can define their own budget limits, and the system continuously checks spending against those limits. When spending reaches certain levels, the application provides warnings to encourage better financial decision making. The system also enables comparison of spending across months, helping users observe trends and identify areas where expenses have increased or decreased.
 
 From a technical perspective, this project demonstrates the integration of frontend and backend technologies along with database management. It involves API development, relational data modeling, and user interface design. The overall objective is to build a structured and scalable expense management platform that supports both financial record keeping and intelligent budgeting assistance.
+
+# Objective
+
+The objective of this project is to design and build a full stack expense tracker web application that helps users record income and expenses in a consistent and structured way. The system should store transactions reliably and display them back to the user, along with summary totals such as total income, total expenses, and available balance.
+
+Another objective is to support budgeting so users can compare their current month spending against a monthly limit. The application should calculate monthly spending using only expense transactions and clearly indicate when the user crosses the limit. The project also focuses on reliability by adding backend tests so important calculations and API behavior can be verified with repeatable test cases.
