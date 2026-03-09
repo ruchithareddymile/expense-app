@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,8 +12,12 @@ from pydantic import BaseModel, Field
 
 app = FastAPI()
 
-# SQLite file stored next to this file
-DB_PATH = Path(__file__).parent / "expenses.db"
+# SQLite file stored next to this file (tests can override via EXPENSE_DB_PATH)
+def get_db_path() -> Path:
+    env_path = os.getenv("EXPENSE_DB_PATH")
+    if env_path:
+        return Path(env_path)
+    return Path(__file__).parent / "expenses.db"
 
 
 class TransactionCreate(BaseModel):
@@ -43,9 +48,10 @@ app.add_middleware(
 
 
 def init_db() -> None:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    db_path = get_db_path()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with sqlite3.connect(DB_PATH) as conn:
+    with sqlite3.connect(db_path) as conn:
         conn.execute("PRAGMA foreign_keys = ON;")
         conn.execute(
             """
@@ -72,7 +78,7 @@ def init_db() -> None:
 
 
 def get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(get_db_path())
     conn.row_factory = sqlite3.Row
     return conn
 
