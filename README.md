@@ -119,7 +119,7 @@ pip install -r requirements.txt
 Start the server:
 
 ```
-python -m uvicorn app.main:app --reload
+python -m uvicorn main:app --reload
 ```
 
 The backend will run at:
@@ -152,6 +152,15 @@ The frontend will run at:
 
 ```
 http://localhost:5173
+```
+
+### 3.Running Backend Tests
+
+From the backend folder:
+
+```
+cd backend
+pytest -q
 ```
 
 
