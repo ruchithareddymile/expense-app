@@ -25,11 +25,37 @@ dist-ssr
 *.sw?
 
 
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+.env.*
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage/
+htmlcov/
+
+# Backend 
 backend/venv/
+backend/.venv/
 backend/__pycache__/
 backend/*.db
+backend/*.sqlite
+backend/*.sqlite3
+
+# Frontend
 frontend/node_modules/
 frontend/dist/
-*.pyc
+frontend/.env
+frontend/.env.*
+
+# OS / misc
 .DS_Store
+Thumbs.db
 
