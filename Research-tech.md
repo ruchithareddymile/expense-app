@@ -40,3 +40,51 @@ Backend technologies reviewed include FastAPI, Flask, Django, and Node.js with E
 - SQLite was chosen because it is easy to use, reliable, and works well for local development and demos.
 
 
+## Review Cycle 3 Research Notes
+
+For Review Cycle 3, I am continuing the research for my expense tracking web application based on the next set of planned features. In this review cycle, I am focusing on time based transaction filtering, category based monthly budgets, over budget popup alerts, and spending visualizations. The goal of this research is to decide the best way to implement these features in my current project using React, FastAPI, and SQLite.
+
+### What I am adding in Cycle 3
+
+For this review cycle, I am adding the following features:
+- time based transaction filtering
+- category based monthly budgets
+- over budget popup alerts when a new expense crosses a category budget
+- spending visualizations for filtered transaction data
+
+These features are meant to make the application more useful for analyzing spending patterns and managing expenses in a more detailed way.
+
+## Transaction Filtering
+
+### What transaction filtering means in my app
+
+In my app, transaction filtering means showing transactions and related summary values based on a selected time range. For this cycle, I plan to support these filter options:
+- All time
+- This month
+- Last 3 months
+- Last 6 months
+- This year
+
+These filters should update the transaction list, stats page values, and related summary totals so the displayed data always matches the selected period.
+
+### Options I considered
+
+I considered two main approaches:
+- filtering in the frontend after loading all transactions
+- filtering in the backend using API parameters and SQLite queries
+
+Frontend filtering is easier for very small data, but it means loading everything first and then filtering it in the browser. Backend filtering is better because the backend can apply the time range logic once and return only the required data.
+
+I also considered using fewer filter options such as only this month and last 30 days, but that felt too limited for the stats page. Since this review cycle includes spending analysis, broader options such as 3 months, 6 months, and this year are more useful.
+
+### Final filtering approach
+
+I decided to implement filtering in the backend. The frontend will send the selected time filter, and the FastAPI backend will calculate the correct date boundaries and query SQLite using that range.
+
+This approach keeps filtering logic in one place and makes it easier to keep the transaction list, summary values, and charts consistent with the selected filter.
+
+### Small example
+
+If the user selects This month, only transactions from the current month should be shown. If the user selects Last 3 months, the backend should return transactions from the last three months only. The same selected range should also be used for the related totals and chart data.
+
+
