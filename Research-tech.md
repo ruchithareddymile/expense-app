@@ -123,3 +123,36 @@ If the food budget is 200 for the current month and the user has food expenses o
 
 - total food spending = 220
 - the food category is over budget by 20
+
+## Over Budget Alert
+
+### What over budget alert means in my app
+
+In this cycle, the over budget alert means showing a popup when a newly added expense causes the selected category to go over its monthly budget.
+
+This is a direct in app alert. It is not an email notification or background job.
+
+### Options I considered
+
+I considered two approaches:
+- calculate the over budget condition in the frontend after reloading data
+- calculate it in the backend immediately after saving the new expense
+
+The frontend approach would work, but it would repeat logic outside the backend. The backend approach is better because the calculation stays in one place and the frontend only needs to display the result.
+
+I also considered whether to check against global budget only or category budget. Since this cycle adds category based budgets, the popup should be tied to category limits.
+
+### Final over budget alert approach
+
+I decided that after saving a new expense, the backend should calculate the updated spending total for that category in the current month and determine whether it is now over budget.
+
+The API response can return this status, and the frontend can use it to show a popup alert right after the transaction is added.
+
+### Small example
+
+If the shopping budget is 100 and current shopping spending is 85, then:
+
+- user adds a new shopping expense of 20
+- updated shopping total becomes 105
+- backend returns over budget status
+- frontend shows popup alert
