@@ -88,3 +88,38 @@ This approach keeps filtering logic in one place and makes it easier to keep the
 If the user selects This month, only transactions from the current month should be shown. If the user selects Last 3 months, the backend should return transactions from the last three months only. The same selected range should also be used for the related totals and chart data.
 
 
+## Category Based Monthly Budgets
+
+### What category based monthly budgets mean in my app
+
+My app already supports a global monthly budget. In Review Cycle 3, I want to extend this by allowing the user to set a monthly budget for each predefined expense category.
+
+For example, the user should be able to set separate monthly limits for categories such as food, shopping, travel, or bills. The system should then compare the current month expense total for each category against its saved monthly budget.
+
+### Options I considered
+
+I considered two main ways to store category budgets:
+- store them in a separate SQLite table
+- store them in a general settings style structure
+
+A separate table is cleaner because category budgets are structured values that need to be updated and checked individually. It also fits better with category level calculations.
+
+I also considered whether category budgets should follow the selected filter range, but since these are monthly budgets, it makes more sense to keep them tied to the current month.
+
+### Final category budget approach
+
+I decided to store category budgets separately and compare them only against current month expense totals for that category.
+
+The system will:
+- save one monthly budget amount for each predefined category
+- calculate current month spending for each category using expense transactions only
+- decide whether that category is within budget or over budget
+
+If no category budget is set, the system should continue working without error.
+
+### Small example
+
+If the food budget is 200 for the current month and the user has food expenses of 80, 50, and 90 in the same month, then:
+
+- total food spending = 220
+- the food category is over budget by 20
