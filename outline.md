@@ -4,79 +4,36 @@
 **Smart Expense Management Web Application with Budget Monitoring**
 
 
-## 1. What Will I Investigate?
+## 1. Introduction
 
-In this project, I am investigating how to design and build a structured expense management system that helps users record their financial transactions and also monitor their spending through budgeting and basic analysis tools.
+In this project, I am investigating how to design and build a structured expense tracking web application that helps users record income and expenses in one place. I want to understand how a frontend, backend, and database connect in a full stack system so transactions are stored correctly, retrieved reliably, and shown back to the user.
 
-More specifically, I am investigating:
+The overall goal is to go beyond only saving expenses and also support better financial awareness. The app will show totals like total income, total expenses, and available balance, and it will include monthly budgeting so users can compare current month spending with a limit.
 
-- How to build a full stack expense tracking web application  
-- How to properly connect a frontend, backend, and database  
-- How to integrate a budget monitoring system into transaction tracking  
-- How to provide meaningful spending insights using stored financial data  
+## 2. Objectives
 
-The goal of this investigation is to develop a system that goes beyond simple expense recording and supports better financial awareness.
+The main objective of this project is to build a working expense tracker that can store transactions and give useful financial totals to the user. The system should support adding income and expenses, saving them in a database, and showing summary values like total income, total expenses, and available balance.
 
+The system should also support categories so the user can select a predefined category while adding a transaction, like Food, Groceries, Rent, and Utilities. This helps keep the data consistent and makes it easier to understand spending patterns later.
 
-## 2. What Are the Sub-Goals or Objectives?
+As the project continues, I plan to improve the app with features like time based filtering, category based monthly budgets, and alerts when spending reaches or exceeds the budget set by the user. I will also keep improving validation and testing so the application becomes more reliable and closer to a quality web application by the end of the remaining review cycles.
 
-To support the main investigation, the project includes the following objectives:
+## 3. Approach
 
-- Design a database structure to store income and expense transactions  
-- Develop backend APIs to add, retrieve, and summarize transaction data  
-- Build a clean and user-friendly frontend interface  
-- Automatically calculate total income, total expenses, and available balance  
-- Implement filtering options such as today, this week, this month, and yearly views  
-- Develop a budget feature where users can set spending limits  
-- Create alerts when spending reaches or exceeds defined budget limits  
-- Add simple visualizations to show spending by category  
+I am building this project in review cycles and each cycle will have a small milestone. I will follow the GitHub workflow for each task by creating an issue, working on a separate branch, making incremental commits, opening a pull request, and then merging after review.
 
-Each objective supports the overall goal of creating a smart and structured financial tracking system.
+For the technical approach, the frontend is built using React and the backend is built using FastAPI. SQLite is used to store transactions and budget data, and the frontend talks to the backend through REST API endpoints. In Review Cycle 1, I built the base prototype for adding and listing transactions with database storage. In Review Cycle 2, I added summary totals, predefined categories, a monthly budget feature, and backend tests to prove the calculations work.
 
-## 3. How Will I Carry Out the Project Work?
+In Review Cycle 3, I plan to add time based filtering, category based budget alerts and spending visualizations so the user can view their spending patterns more easily. In Review Cycle 4, I plan to improve validation, improve usability, polish the UI, and complete final documentation and testing.
 
-The project will be completed over multiple review cycles with clear milestones.
+## 4. Expected Results
 
-### Review Cycle Plan
+At the end of this project, I expect to have a working and complete expense tracker web application that can record income and expenses, store them in a database, and display them back to the user reliably. The system will produce clear summary totals such as total income, total expenses, and available balance, so the user can quickly understand their overall financial state.
 
-- **Review Cycle 1:** Build a working prototype with transaction entry, summary calculations, and database integration  
-- **Review Cycle 2:** Add filtering features and implement spending visualizations  
-- **Review Cycle 3:** Develop budget monitoring and alert mechanisms  
-- **Review Cycle 4:** Refactor the system, improve structure and usability, and finalize documentation  
+I also expect the application to support budgeting and insights features that improve decision making. This includes monthly budget monitoring with alerts when spending reaches or exceeds the limit, time based filtering to view transactions for different ranges, and spending visualizations to help users understand where their money goes across categories. Overall, the final result will demonstrate full stack development with clean API integration, consistent data storage, and a usable interface that can be extended further.
 
-### Technologies Used
+## 5. Evaluation
 
-- React for frontend development  
-- FastAPI for backend development  
-- SQLite for data storage  
-- REST APIs for communication between frontend and backend  
+I will evaluate the project by checking that the application works correctly end to end, from saving transactions to showing results in the UI. The main checks are that transactions are stored and retrieved reliably from the database, and that calculations like total income, total expenses, available balance, and monthly spending totals are correct.
 
-All development follows the required GitHub workflow using issues, branches, and pull requests.
-
-## 4. What Results Do I Expect the Project to Produce?
-
-The result of my study is a complete and functional expense management web application that demonstrates structured financial tracking and rule-based budgeting.
-
-Expected outcomes include:
-
-- Implementation of a full stack web application  
-- A database-driven transaction system  
-- Automatic and accurate balance calculations  
-- A working budget alert system  
-- Visual representation of spending patterns  
-- A structured system design that can be extended in the future  
-
-This project demonstrates key computing concepts such as data modeling, API development, system integration, and user interface design.
-
-## 5. How Will I Evaluate the Results?
-
-The success of the project will be evaluated based on the following criteria:
-
-- Transactions are correctly stored and retrieved from the database  
-- Income, expense, and balance calculations are accurate  
-- Budget alerts trigger correctly when limits are reached or exceeded  
-- Filtering by time range works properly  
-- Visualizations correctly reflect stored data  
-- The system runs smoothly without major errors  
-
-Testing will include manual functional testing and checking different edge cases such as large values, zero values, and invalid inputs. If the system performs as expected and meets these conditions, the project will be considered successful.
+I will also evaluate the budgeting and insights features based on expected behavior. This includes confirming that budget alerts trigger when spending reaches or exceeds a limit, that time based filters return the correct transactions, and that visualizations match the stored data. For validation, I will use automated backend tests using pytest and manual testing through the UI with different inputs like large values, invalid values, and empty state cases.
