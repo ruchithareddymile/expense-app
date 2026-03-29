@@ -65,7 +65,7 @@ In my app, transaction filtering means showing transactions and related summary 
 - Last 6 months
 - This year
 
-These filters should update the transaction list, stats page values, and related summary totals so the displayed data always matches the selected period.
+These filters should update the transaction list, visualization data, and related summary totals so the displayed data always matches the selected period.
 
 ### Options I considered
 
@@ -198,3 +198,21 @@ If the user selects:
 - Type = Expenses
 
 then the chart should show how total expenses in that period are split across categories. The visualization section can also show the top category and the total amount included in the chart.
+
+
+
+## How I will test it
+
+I will add backend tests that verify:
+- transaction filtering returns correct records for each selected time range
+- summary totals match the selected filter
+- category budget calculations use expense transactions only
+- over budget becomes true when a new expense crosses the category budget
+- categories without saved budgets do not break the logic
+
+I will also do manual UI checks to confirm:
+- the selected time filter updates the data correctly
+- the selected type filter updates the chart correctly
+- the popup alert appears only when a category goes over budget
+- the chart displays correct category totals
+- the top category and total shown match the filtered data
