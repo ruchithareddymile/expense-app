@@ -156,3 +156,45 @@ If the shopping budget is 100 and current shopping spending is 85, then:
 - updated shopping total becomes 105
 - backend returns over budget status
 - frontend shows popup alert
+
+## Spending Visualization
+
+### What spending visualization means in my app
+
+Spending visualization means showing financial data in chart form so the user can understand spending patterns more quickly than by only reading transaction lists or totals.
+
+For this cycle, I want to add a visualization section to the application. It should help the user understand:
+- how much was spent or earned in the selected period
+- how spending is distributed by category
+- which category has the highest amount
+- how totals change based on time and type filters
+
+### Options I considered
+
+I considered different chart options, including:
+- donut or pie chart for category breakdown
+- bar chart for category comparison
+- line chart for spending over time
+- using only one chart versus supporting more than one chart later
+
+Since I want the visualization to focus on category level spending, a donut chart fits well for the main visualization. At the same time, other chart types can still be explored later if I expand the stats page.
+
+### Final visualization approach
+
+I decided that the main visualization for this cycle should focus on category based spending for the selected time range and selected type. The visualization section should support useful analysis, not only a basic static chart.
+
+The chart should work together with:
+- time filter
+- transaction type filter
+- summary totals
+- top category calculation
+
+A donut chart is a strong choice for the current screen because it clearly shows category distribution. Bar charts and other visualizations can still be considered as future extensions if needed.
+
+### Small example
+
+If the user selects:
+- Time = Last 3 months
+- Type = Expenses
+
+then the chart should show how total expenses in that period are split across categories. The visualization section can also show the top category and the total amount included in the chart.
