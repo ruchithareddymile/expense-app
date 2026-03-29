@@ -83,15 +83,86 @@ def get_conn() -> sqlite3.Connection:
     return conn
 
 
-def get_summary_totals() -> dict[str, float]:
-    """Compute total income, total expenses, and available balance."""
+ALLOWED_TIME_FILTERS = {
+    "all_time",
+    "this_month",
+    "last_3_months",
+    "last_6_months",
+    "this_year",
+}
+
+
+def shift_months(dt: datetime, months_back: int) -> datetime:
+    year = dt.year
+    month = dt.month - months_back
+
+    while month <= 0:
+        month += 12
+        year -= 1
+
+    return dt.replace(
+        year=year,
+        month=month,
+        day=1,
+        hour=0,
+        minute=0,
+        second=0,
+        microsecond=0,
+    )
+
+
+def get_time_filter_start(time_filter: str) -> Optional[str]:
+    if time_filter not in ALLOWED_TIME_FILTERS:
+        raise HTTPException(status_code=400, detail="Invalid time filter")
+
+    now_dt = datetime.now(timezone.utc)
+
+    if time_filter == "all_time":
+        return None
+    if time_filter == "this_month":
+        return now_dt.replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
+        ).isoformat(timespec="seconds")
+    if time_filter == "last_3_months":
+        return shift_months(now_dt, 2).isoformat(timespec="seconds")
+    if time_filter == "last_6_months":
+        return shift_months(now_dt, 5).isoformat(timespec="seconds")
+    if time_filter == "this_year":
+        return now_dt.replace(
+            month=1, day=1, hour=0, minute=0, second=0, microsecond=0
+        ).isoformat(timespec="seconds")
+
+    return None
+
+
+def get_summary_totals_by_filter(time_filter: str = "all_time") -> dict[str, float]:
+    start_iso = get_time_filter_start(time_filter)
+
     with get_conn() as conn:
-        income_row = conn.execute(
-            "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'income';"
-        ).fetchone()
-        expense_row = conn.execute(
-            "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'expense';"
-        ).fetchone()
+        if start_iso is None:
+            income_row = conn.execute(
+                "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'income';"
+            ).fetchone()
+            expense_row = conn.execute(
+                "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'expense';"
+            ).fetchone()
+        else:
+            income_row = conn.execute(
+                """
+                SELECT COALESCE(SUM(amount), 0) AS total
+                FROM transactions
+                WHERE type = 'income' AND created_at >= ?;
+                """,
+                (start_iso,),
+            ).fetchone()
+            expense_row = conn.execute(
+                """
+                SELECT COALESCE(SUM(amount), 0) AS total
+                FROM transactions
+                WHERE type = 'expense' AND created_at >= ?;
+                """,
+                (start_iso,),
+            ).fetchone()
 
     income_total = float(income_row["total"] if income_row else 0)
     expense_total = float(expense_row["total"] if expense_row else 0)
@@ -102,6 +173,11 @@ def get_summary_totals() -> dict[str, float]:
         "expense_total": expense_total,
         "balance": balance,
     }
+
+
+def get_summary_totals() -> dict[str, float]:
+    """Compute total income, total expenses, and available balance."""
+    return get_summary_totals_by_filter("all_time")
 
 
 # --- Monthly boundary and budget status helpers ---
@@ -151,9 +227,9 @@ def root() -> dict[str, str]:
 
 
 @app.get("/summary")
-def get_summary() -> dict[str, float]:
-    """Return total income, total expenses, and available balance."""
-    return get_summary_totals()
+def get_summary(time_filter: str = "all_time") -> dict[str, float]:
+    """Return total income, total expenses, and available balance for the selected time filter."""
+    return get_summary_totals_by_filter(time_filter)
 
 
 # --- Budget endpoints ---
@@ -231,16 +307,29 @@ def get_budget_status() -> dict[str, Optional[float] | Optional[bool]]:
 
 
 @app.get("/transactions")
-def list_transactions() -> dict[str, Any]:
-    """Return all saved transactions (latest first)."""
+def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
+    """Return saved transactions for the selected time filter (latest first)."""
+    start_iso = get_time_filter_start(time_filter)
+
     with get_conn() as conn:
-        rows = conn.execute(
-            """
-            SELECT id, amount, category, type, note, created_at
-            FROM transactions
-            ORDER BY datetime(created_at) DESC, id DESC;
-            """
-        ).fetchall()
+        if start_iso is None:
+            rows = conn.execute(
+                """
+                SELECT id, amount, category, type, note, created_at
+                FROM transactions
+                ORDER BY datetime(created_at) DESC, id DESC;
+                """
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, amount, category, type, note, created_at
+                FROM transactions
+                WHERE created_at >= ?
+                ORDER BY datetime(created_at) DESC, id DESC;
+                """,
+                (start_iso,),
+            ).fetchall()
 
     items = [dict(r) for r in rows]
     return {"count": len(items), "items": items}
