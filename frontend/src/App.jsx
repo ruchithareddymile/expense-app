@@ -458,8 +458,15 @@ function App() {
                   </div>
                 </div>
 
-                <div style={{ fontSize: 14, opacity: 0.8 }}>
-                  Spent ${Number(item.spent_this_month).toFixed(2)} / ${Number(item.monthly_limit).toFixed(2)}
+                <div style={{ fontSize: 14, opacity: 0.8, display: 'grid', gap: 4 }}>
+                  <div>
+                    Spent ${Number(item.spent_this_month).toFixed(2)} / ${Number(item.monthly_limit).toFixed(2)}
+                  </div>
+                  <div style={{ fontWeight: 600, color: item.over_budget ? '#b91c1c' : '#166534' }}>
+                    {item.over_budget
+                      ? `Over by $${Math.abs(Number(item.remaining ?? 0)).toFixed(2)}`
+                      : `Remaining $${Number(item.remaining ?? 0).toFixed(2)}`}
+                  </div>
                 </div>
 
                 <div
