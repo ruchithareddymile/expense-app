@@ -36,7 +36,9 @@ function App() {
     over_budget: null,
   })
   const [categoryBudgets, setCategoryBudgets] = useState([])
-  const [categoryBudgetInputs, setCategoryBudgetInputs] = useState({})
+  const [showAddCategoryBudget, setShowAddCategoryBudget] = useState(false)
+  const [newBudgetCategory, setNewBudgetCategory] = useState('')
+  const [newBudgetLimit, setNewBudgetLimit] = useState('')
 
   const isFormValid = useMemo(() => {
     const amt = Number(amount)
@@ -112,15 +114,6 @@ function App() {
       const data = await res.json()
       const items = Array.isArray(data.items) ? data.items : []
       setCategoryBudgets(items)
-
-      const nextInputs = {}
-      items.forEach((item) => {
-        nextInputs[item.category] =
-          item.monthly_limit === null || item.monthly_limit === undefined
-            ? ''
-            : String(item.monthly_limit)
-      })
-      setCategoryBudgetInputs(nextInputs)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load category budgets')
     }
@@ -226,9 +219,16 @@ function App() {
     }
   }
 
-  async function handleSaveCategoryBudget(categoryName) {
-    const rawValue = categoryBudgetInputs[categoryName] ?? ''
-    const limitNum = Number(rawValue)
+  async function handleSaveCategoryBudget(e) {
+    e.preventDefault()
+
+    const categoryName = newBudgetCategory.trim()
+    const limitNum = Number(newBudgetLimit)
+
+    if (!categoryName) {
+      setError('Please select a category')
+      return
+    }
 
     if (!Number.isFinite(limitNum) || limitNum <= 0) {
       setError('Category budget must be a number greater than 0')
@@ -252,11 +252,23 @@ function App() {
         throw new Error(`POST /category-budgets failed (${res.status}): ${text}`)
       }
 
+      setNewBudgetCategory('')
+      setNewBudgetLimit('')
+      setShowAddCategoryBudget(false)
       await loadCategoryBudgets()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save category budget')
     }
   }
+
+  const savedCategoryBudgets = categoryBudgets.filter(
+    (item) => item.monthly_limit !== null && item.monthly_limit !== undefined
+  )
+
+  const availableBudgetCategories = CATEGORIES.filter(
+    (categoryName) =>
+      !savedCategoryBudgets.some((item) => item.category === categoryName)
+  )
 
   return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: 24 }}>
@@ -364,66 +376,120 @@ function App() {
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <h2 style={{ margin: 0, fontSize: 18 }}>Category Budgets</h2>
-          <div style={{ fontSize: 12, opacity: 0.75 }}>Current month</div>
+          <button
+            type="button"
+            onClick={() => setShowAddCategoryBudget((prev) => !prev)}
+            disabled={availableBudgetCategories.length === 0}
+          >
+            {showAddCategoryBudget ? 'Close' : 'Add'}
+          </button>
         </div>
 
         <div style={{ marginTop: 12, display: 'grid', gap: 12 }}>
-          {categoryBudgets.map((item) => (
-            <div
-              key={item.category}
+          {savedCategoryBudgets.length === 0 ? (
+            <div style={{ border: '1px solid #eee', borderRadius: 10, padding: 12 }}>
+              No category budgets added yet.
+            </div>
+          ) : (
+            savedCategoryBudgets.map((item) => (
+              <div
+                key={item.category}
+                style={{
+                  border: '1px solid #eee',
+                  borderRadius: 10,
+                  padding: 12,
+                  display: 'grid',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <div style={{ fontWeight: 700, fontSize: 18 }}>{item.category}</div>
+                  <div
+                    style={{
+                      padding: '6px 14px',
+                      borderRadius: 999,
+                      fontWeight: 700,
+                      background: item.over_budget ? '#fee2e2' : '#dcfce7',
+                      color: item.over_budget ? '#b91c1c' : '#166534',
+                    }}
+                  >
+                    {item.over_budget ? 'Over' : 'OK'}
+                  </div>
+                </div>
+
+                <div style={{ fontSize: 14, opacity: 0.8 }}>
+                  Spent ${Number(item.spent_this_month).toFixed(2)} / ${Number(item.monthly_limit).toFixed(2)}
+                </div>
+
+                <div
+                  style={{
+                    height: 14,
+                    borderRadius: 999,
+                    background: '#e5e7eb',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      height: '100%',
+                      width: `${Math.min(
+                        (Number(item.spent_this_month) / Number(item.monthly_limit || 1)) * 100,
+                        100
+                      )}%`,
+                      background: item.over_budget ? '#ef4444' : '#22c55e',
+                    }}
+                  />
+                </div>
+              </div>
+            ))
+          )}
+
+          {showAddCategoryBudget ? (
+            <form
+              onSubmit={handleSaveCategoryBudget}
               style={{
                 border: '1px solid #eee',
                 borderRadius: 10,
-                padding: 10,
+                padding: 12,
                 display: 'grid',
-                gap: 10,
+                gap: 12,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <div style={{ fontWeight: 700 }}>{item.category}</div>
-                <div style={{ fontSize: 12, opacity: 0.75 }}>
-                  {item.over_budget === null ? 'No budget set' : item.over_budget ? 'Over budget' : 'On track'}
-                </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 12,
+                }}
+              >
+                <label style={{ display: 'grid', gap: 6 }}>
+                  <span>Category</span>
+                  <select value={newBudgetCategory} onChange={(e) => setNewBudgetCategory(e.target.value)}>
+                    <option value="">Select</option>
+                    {availableBudgetCategories.map((categoryName) => (
+                      <option key={categoryName} value={categoryName}>
+                        {categoryName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label style={{ display: 'grid', gap: 6 }}>
+                  <span>Monthly Limit</span>
+                  <input
+                    value={newBudgetLimit}
+                    onChange={(e) => setNewBudgetLimit(e.target.value)}
+                    inputMode="decimal"
+                    placeholder="Enter monthly limit"
+                  />
+                </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-                <div>
-                  <div style={{ fontSize: 12, opacity: 0.75 }}>Spent</div>
-                  <div style={{ fontWeight: 700 }}>${Number(item.spent_this_month).toFixed(2)}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, opacity: 0.75 }}>Limit</div>
-                  <div style={{ fontWeight: 700 }}>
-                    {item.monthly_limit === null ? 'Not set' : `$${Number(item.monthly_limit).toFixed(2)}`}
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, opacity: 0.75 }}>Remaining</div>
-                  <div style={{ fontWeight: 700 }}>
-                    {item.remaining === null ? '—' : `$${Number(item.remaining).toFixed(2)}`}
-                  </div>
-                </div>
+              <div>
+                <button type="submit">Save</button>
               </div>
-
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <input
-                  value={categoryBudgetInputs[item.category] ?? ''}
-                  onChange={(e) =>
-                    setCategoryBudgetInputs((prev) => ({
-                      ...prev,
-                      [item.category]: e.target.value,
-                    }))
-                  }
-                  inputMode="decimal"
-                  placeholder={`Set ${item.category} budget`}
-                  style={{ flex: '1 1 220px' }}
-                />
-                <button type="button" onClick={() => handleSaveCategoryBudget(item.category)}>
-                  Save
-                </button>
-              </div>
-            </div>
-          ))}
+            </form>
+          ) : null}
         </div>
       </div>
 
