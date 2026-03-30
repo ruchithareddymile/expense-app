@@ -291,6 +291,53 @@ def get_category_budget_statuses() -> list[dict[str, Any]]:
     return items
 
 
+# --- Helper: Get over-budget info for one category for the current month ---
+def get_category_budget_alert(category: str) -> Optional[dict[str, Any]]:
+    """Return over-budget info for one category for the current month."""
+    if category not in PREDEFINED_CATEGORIES:
+        return None
+
+    month_start_iso, next_month_start_iso = get_month_bounds_utc()
+
+    with get_conn() as conn:
+        budget_row = conn.execute(
+            """
+            SELECT monthly_limit
+            FROM category_budgets
+            WHERE category = ?;
+            """,
+            (category,),
+        ).fetchone()
+
+        if budget_row is None:
+            return None
+
+        spent_row = conn.execute(
+            """
+            SELECT COALESCE(SUM(amount), 0) AS spent_this_month
+            FROM transactions
+            WHERE type = 'expense'
+              AND category = ?
+              AND created_at >= ?
+              AND created_at < ?;
+            """,
+            (category, month_start_iso, next_month_start_iso),
+        ).fetchone()
+
+    monthly_limit = float(budget_row["monthly_limit"])
+    spent_this_month = float(spent_row["spent_this_month"] if spent_row else 0)
+    over_budget = spent_this_month > monthly_limit
+    over_by = spent_this_month - monthly_limit if over_budget else 0.0
+
+    return {
+        "category": category,
+        "monthly_limit": monthly_limit,
+        "spent_this_month": spent_this_month,
+        "over_budget": over_budget,
+        "over_by": over_by,
+    }
+
+
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
@@ -483,7 +530,7 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
 
 
 @app.post("/transactions", status_code=201)
-def create_transaction(payload: TransactionCreate) -> Transaction:
+def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
     """Create a transaction row and return the saved record."""
     created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -517,7 +564,16 @@ def create_transaction(payload: TransactionCreate) -> Transaction:
         if row is None:
             raise HTTPException(status_code=500, detail="Failed to read saved transaction")
 
-        return Transaction(**dict(row))
+        saved_transaction = Transaction(**dict(row))
+        budget_alert = None
+
+        if payload.type == "expense":
+            budget_alert = get_category_budget_alert(payload.category.strip())
+
+        return {
+            "transaction": saved_transaction.model_dump(),
+            "budget_alert": budget_alert,
+        }
 
     except sqlite3.Error as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
