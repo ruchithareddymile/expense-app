@@ -389,6 +389,7 @@ def get_category_budgets() -> dict[str, Any]:
     return {"count": len(items), "items": items}
 
 
+
 @app.post("/category-budgets", status_code=201)
 def set_category_budget(payload: CategoryBudgetSet) -> dict[str, Any]:
     """Create or update a monthly budget for one predefined category."""
@@ -416,6 +417,37 @@ def set_category_budget(payload: CategoryBudgetSet) -> dict[str, Any]:
             "category": category,
             "monthly_limit": float(payload.monthly_limit),
         }
+
+    except sqlite3.Error as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+
+# --- Delete category budget endpoint ---
+@app.delete("/category-budgets/{category_name}")
+def delete_category_budget(category_name: str) -> dict[str, str]:
+    """Delete a saved category budget."""
+    category = category_name.strip()
+
+    if category not in PREDEFINED_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Invalid category")
+
+    try:
+        with get_conn() as conn:
+            row = conn.execute(
+                "SELECT category FROM category_budgets WHERE category = ?;",
+                (category,),
+            ).fetchone()
+
+            if row is None:
+                raise HTTPException(status_code=404, detail="Category budget not found")
+
+            conn.execute(
+                "DELETE FROM category_budgets WHERE category = ?;",
+                (category,),
+            )
+            conn.commit()
+
+        return {"message": "Category budget deleted"}
 
     except sqlite3.Error as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
