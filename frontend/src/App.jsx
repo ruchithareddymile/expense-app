@@ -35,6 +35,8 @@ function App() {
     remaining: null,
     over_budget: null,
   })
+  const [categoryBudgets, setCategoryBudgets] = useState([])
+  const [categoryBudgetInputs, setCategoryBudgetInputs] = useState({})
 
   const isFormValid = useMemo(() => {
     const amt = Number(amount)
@@ -98,6 +100,32 @@ function App() {
     }
   }
 
+  async function loadCategoryBudgets() {
+    setError('')
+
+    try {
+      const res = await fetch(`${API_BASE}/category-budgets`)
+      if (!res.ok) {
+        throw new Error(`GET /category-budgets failed (${res.status})`)
+      }
+
+      const data = await res.json()
+      const items = Array.isArray(data.items) ? data.items : []
+      setCategoryBudgets(items)
+
+      const nextInputs = {}
+      items.forEach((item) => {
+        nextInputs[item.category] =
+          item.monthly_limit === null || item.monthly_limit === undefined
+            ? ''
+            : String(item.monthly_limit)
+      })
+      setCategoryBudgetInputs(nextInputs)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load category budgets')
+    }
+  }
+
   async function loadTransactions(selectedFilter = timeFilter) {
     setLoading(true)
     setError('')
@@ -124,6 +152,7 @@ function App() {
   useEffect(() => {
     loadBudget()
     loadBudgetStatus()
+    loadCategoryBudgets()
   }, [])
 
   async function handleSubmit(e) {
@@ -159,6 +188,7 @@ function App() {
       await loadTransactions(timeFilter)
       await loadSummary(timeFilter)
       await loadBudgetStatus()
+      await loadCategoryBudgets()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save transaction')
     } finally {
@@ -193,6 +223,38 @@ function App() {
       await loadBudgetStatus()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save budget')
+    }
+  }
+
+  async function handleSaveCategoryBudget(categoryName) {
+    const rawValue = categoryBudgetInputs[categoryName] ?? ''
+    const limitNum = Number(rawValue)
+
+    if (!Number.isFinite(limitNum) || limitNum <= 0) {
+      setError('Category budget must be a number greater than 0')
+      return
+    }
+
+    setError('')
+
+    try {
+      const res = await fetch(`${API_BASE}/category-budgets`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: categoryName,
+          monthly_limit: limitNum,
+        }),
+      })
+
+      if (!res.ok) {
+        const text = await res.text()
+        throw new Error(`POST /category-budgets failed (${res.status}): ${text}`)
+      }
+
+      await loadCategoryBudgets()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save category budget')
     }
   }
 
@@ -289,6 +351,79 @@ function App() {
               {budgetStatus.over_budget === null ? '—' : budgetStatus.over_budget ? 'Over budget' : 'On track'}
             </div>
           </div>
+        </div>
+      </div>
+
+      <div
+        style={{
+          marginTop: 16,
+          border: '1px solid #ddd',
+          borderRadius: 12,
+          padding: 12,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Category Budgets</h2>
+          <div style={{ fontSize: 12, opacity: 0.75 }}>Current month</div>
+        </div>
+
+        <div style={{ marginTop: 12, display: 'grid', gap: 12 }}>
+          {categoryBudgets.map((item) => (
+            <div
+              key={item.category}
+              style={{
+                border: '1px solid #eee',
+                borderRadius: 10,
+                padding: 10,
+                display: 'grid',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <div style={{ fontWeight: 700 }}>{item.category}</div>
+                <div style={{ fontSize: 12, opacity: 0.75 }}>
+                  {item.over_budget === null ? 'No budget set' : item.over_budget ? 'Over budget' : 'On track'}
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                <div>
+                  <div style={{ fontSize: 12, opacity: 0.75 }}>Spent</div>
+                  <div style={{ fontWeight: 700 }}>${Number(item.spent_this_month).toFixed(2)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, opacity: 0.75 }}>Limit</div>
+                  <div style={{ fontWeight: 700 }}>
+                    {item.monthly_limit === null ? 'Not set' : `$${Number(item.monthly_limit).toFixed(2)}`}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, opacity: 0.75 }}>Remaining</div>
+                  <div style={{ fontWeight: 700 }}>
+                    {item.remaining === null ? '—' : `$${Number(item.remaining).toFixed(2)}`}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <input
+                  value={categoryBudgetInputs[item.category] ?? ''}
+                  onChange={(e) =>
+                    setCategoryBudgetInputs((prev) => ({
+                      ...prev,
+                      [item.category]: e.target.value,
+                    }))
+                  }
+                  inputMode="decimal"
+                  placeholder={`Set ${item.category} budget`}
+                  style={{ flex: '1 1 220px' }}
+                />
+                <button type="button" onClick={() => handleSaveCategoryBudget(item.category)}>
+                  Save
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
