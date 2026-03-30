@@ -174,6 +174,9 @@ function App() {
         throw new Error(`POST /transactions failed (${res.status}): ${text}`)
       }
 
+      const data = await res.json()
+      const budgetAlert = data?.budget_alert ?? null
+
       // Clear the form and refresh the list from the database
       setAmount('')
       setCategory('Other')
@@ -182,6 +185,14 @@ function App() {
       await loadSummary(timeFilter)
       await loadBudgetStatus()
       await loadCategoryBudgets()
+
+      if (budgetAlert && budgetAlert.over_budget) {
+        alert(
+          `${budgetAlert.category} is over budget for this month. ` +
+          `Spent: $${Number(budgetAlert.spent_this_month).toFixed(2)} / ` +
+          `Limit: $${Number(budgetAlert.monthly_limit).toFixed(2)}`
+        )
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save transaction')
     } finally {
