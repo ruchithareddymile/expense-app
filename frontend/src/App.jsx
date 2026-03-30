@@ -21,6 +21,7 @@ function App() {
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('Other')
   const [note, setNote] = useState('')
+  const [timeFilter, setTimeFilter] = useState('all_time')
 
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
@@ -40,11 +41,11 @@ function App() {
     return Number.isFinite(amt) && amt > 0 && category.trim().length > 0
   }, [amount, category])
 
-  async function loadSummary() {
+  async function loadSummary(selectedFilter = timeFilter) {
     setError('')
 
     try {
-      const res = await fetch(`${API_BASE}/summary`)
+      const res = await fetch(`${API_BASE}/summary?time_filter=${selectedFilter}`)
       if (!res.ok) {
         throw new Error(`GET /summary failed (${res.status})`)
       }
@@ -97,12 +98,12 @@ function App() {
     }
   }
 
-  async function loadTransactions() {
+  async function loadTransactions(selectedFilter = timeFilter) {
     setLoading(true)
     setError('')
 
     try {
-      const res = await fetch(`${API_BASE}/transactions`)
+      const res = await fetch(`${API_BASE}/transactions?time_filter=${selectedFilter}`)
       if (!res.ok) {
         throw new Error(`GET /transactions failed (${res.status})`)
       }
@@ -116,10 +117,13 @@ function App() {
   }
 
   useEffect(() => {
-    loadSummary()
+    loadSummary(timeFilter)
+    loadTransactions(timeFilter)
+  }, [timeFilter])
+
+  useEffect(() => {
     loadBudget()
     loadBudgetStatus()
-    loadTransactions()
   }, [])
 
   async function handleSubmit(e) {
@@ -152,8 +156,8 @@ function App() {
       setAmount('')
       setCategory('Other')
       setNote('')
-      await loadTransactions()
-      await loadSummary()
+      await loadTransactions(timeFilter)
+      await loadSummary(timeFilter)
       await loadBudgetStatus()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save transaction')
@@ -216,6 +220,19 @@ function App() {
             <div className="summaryMiniLabel">Total Expenses</div>
             <div className="summaryMiniValue">${summary.expense_total.toFixed(2)}</div>
           </div>
+        </div>
+
+        <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
+          <label style={{ display: 'grid', gap: 6, minWidth: 180 }}>
+            <span style={{ fontSize: 12, opacity: 0.75 }}>Time Filter</span>
+            <select value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)}>
+              <option value="all_time">All Time</option>
+              <option value="this_month">This Month</option>
+              <option value="last_3_months">Last 3 Months</option>
+              <option value="last_6_months">Last 6 Months</option>
+              <option value="this_year">This Year</option>
+            </select>
+          </label>
         </div>
       </div>
 
@@ -326,9 +343,9 @@ function App() {
         <button
           type="button"
           onClick={async () => {
-            await loadSummary()
+            await loadSummary(timeFilter)
             await loadBudgetStatus()
-            await loadTransactions()
+            await loadTransactions(timeFilter)
           }}
           disabled={loading}
         >
