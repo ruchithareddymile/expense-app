@@ -37,6 +37,11 @@ class BudgetSet(BaseModel):
     monthly_limit: float = Field(..., gt=0)
 
 
+class CategoryBudgetSet(BaseModel):
+    category: str = Field(..., min_length=1, max_length=50)
+    monthly_limit: float = Field(..., gt=0)
+
+
 # Allow the Vite dev server to call this API from the browser
 app.add_middleware(
     CORSMiddleware,
@@ -74,6 +79,15 @@ def init_db() -> None:
             );
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS category_budgets (
+                category TEXT PRIMARY KEY,
+                monthly_limit REAL NOT NULL CHECK (monthly_limit > 0),
+                updated_at TEXT NOT NULL
+            );
+            """
+        )
         conn.commit()
 
 
@@ -90,6 +104,19 @@ ALLOWED_TIME_FILTERS = {
     "last_6_months",
     "this_year",
 }
+
+PREDEFINED_CATEGORIES = (
+    "Food",
+    "Groceries",
+    "Rent",
+    "Internet",
+    "Utilities",
+    "Transport",
+    "Shopping",
+    "Health",
+    "Entertainment",
+    "Other",
+)
 
 
 def shift_months(dt: datetime, months_back: int) -> datetime:
@@ -215,6 +242,55 @@ def get_monthly_spent(month_start_iso: str, next_month_start_iso: str) -> float:
     return float(row["total"] if row else 0)
 
 
+def get_category_budget_statuses() -> list[dict[str, Any]]:
+    """Return predefined categories with saved budget and current month spending."""
+    month_start_iso, next_month_start_iso = get_month_bounds_utc()
+
+    with get_conn() as conn:
+        budget_rows = conn.execute(
+            """
+            SELECT category, monthly_limit
+            FROM category_budgets
+            ORDER BY category ASC;
+            """
+        ).fetchall()
+
+        spent_rows = conn.execute(
+            """
+            SELECT category, COALESCE(SUM(amount), 0) AS spent_this_month
+            FROM transactions
+            WHERE type = 'expense'
+              AND created_at >= ?
+              AND created_at < ?
+            GROUP BY category
+            ORDER BY category ASC;
+            """,
+            (month_start_iso, next_month_start_iso),
+        ).fetchall()
+
+    saved_budgets = {row["category"]: float(row["monthly_limit"]) for row in budget_rows}
+    current_spend = {row["category"]: float(row["spent_this_month"]) for row in spent_rows}
+
+    items: list[dict[str, Any]] = []
+    for category in PREDEFINED_CATEGORIES:
+        monthly_limit = saved_budgets.get(category)
+        spent_this_month = current_spend.get(category, 0.0)
+        remaining = None if monthly_limit is None else monthly_limit - spent_this_month
+        over_budget = None if monthly_limit is None else spent_this_month > monthly_limit
+
+        items.append(
+            {
+                "category": category,
+                "monthly_limit": monthly_limit,
+                "spent_this_month": spent_this_month,
+                "remaining": remaining,
+                "over_budget": over_budget,
+            }
+        )
+
+    return items
+
+
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
@@ -304,6 +380,45 @@ def get_budget_status() -> dict[str, Optional[float] | Optional[bool]]:
         "remaining": remaining,
         "over_budget": over_budget,
     }
+
+
+@app.get("/category-budgets")
+def get_category_budgets() -> dict[str, Any]:
+    """Return predefined category budgets with current month status."""
+    items = get_category_budget_statuses()
+    return {"count": len(items), "items": items}
+
+
+@app.post("/category-budgets", status_code=201)
+def set_category_budget(payload: CategoryBudgetSet) -> dict[str, Any]:
+    """Create or update a monthly budget for one predefined category."""
+    category = payload.category.strip()
+    if category not in PREDEFINED_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Invalid category")
+
+    updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    try:
+        with get_conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO category_budgets (category, monthly_limit, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(category) DO UPDATE SET
+                    monthly_limit = excluded.monthly_limit,
+                    updated_at = excluded.updated_at;
+                """,
+                (category, float(payload.monthly_limit), updated_at),
+            )
+            conn.commit()
+
+        return {
+            "category": category,
+            "monthly_limit": float(payload.monthly_limit),
+        }
+
+    except sqlite3.Error as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
 
 @app.get("/transactions")
