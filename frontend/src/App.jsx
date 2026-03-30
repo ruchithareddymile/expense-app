@@ -261,6 +261,28 @@ function App() {
     }
   }
 
+  async function handleDeleteCategoryBudget(categoryName) {
+    setError('')
+
+    try {
+      const res = await fetch(
+        `${API_BASE}/category-budgets/${encodeURIComponent(categoryName)}`,
+        {
+          method: 'DELETE',
+        }
+      )
+
+      if (!res.ok) {
+        const text = await res.text()
+        throw new Error(`DELETE /category-budgets failed (${res.status}): ${text}`)
+      }
+
+      await loadCategoryBudgets()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to delete category budget')
+    }
+  }
+
   const savedCategoryBudgets = categoryBudgets.filter(
     (item) => item.monthly_limit !== null && item.monthly_limit !== undefined
   )
@@ -404,16 +426,24 @@ function App() {
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                   <div style={{ fontWeight: 700, fontSize: 18 }}>{item.category}</div>
-                  <div
-                    style={{
-                      padding: '6px 14px',
-                      borderRadius: 999,
-                      fontWeight: 700,
-                      background: item.over_budget ? '#fee2e2' : '#dcfce7',
-                      color: item.over_budget ? '#b91c1c' : '#166534',
-                    }}
-                  >
-                    {item.over_budget ? 'Over' : 'OK'}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div
+                      style={{
+                        padding: '6px 14px',
+                        borderRadius: 999,
+                        fontWeight: 700,
+                        background: item.over_budget ? '#fee2e2' : '#dcfce7',
+                        color: item.over_budget ? '#b91c1c' : '#166534',
+                      }}
+                    >
+                      {item.over_budget ? 'Over' : 'OK'}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCategoryBudget(item.category)}
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
 
