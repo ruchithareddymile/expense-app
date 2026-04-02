@@ -418,18 +418,6 @@ function App() {
           </div>
         </div>
 
-        <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
-          <label style={{ display: 'grid', gap: 6, minWidth: 180 }}>
-            <span style={{ fontSize: 12, opacity: 0.75 }}>Time Filter</span>
-            <select value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)}>
-              <option value="all_time">All Time</option>
-              <option value="this_month">This Month</option>
-              <option value="last_3_months">Last 3 Months</option>
-              <option value="last_6_months">Last 6 Months</option>
-              <option value="this_year">This Year</option>
-            </select>
-          </label>
-        </div>
       </div>
 
       {/* Monthly Budget (UI only for now) */}
@@ -678,19 +666,43 @@ function App() {
         </div>
       ) : null}
 
-      <div id="transactions-section" style={{ marginTop: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div
+        id="transactions-section"
+        style={{
+          marginTop: 24,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
+        }}
+      >
         <h2 style={{ margin: 0 }}>Transactions</h2>
-        <button
-          type="button"
-          onClick={async () => {
-            await loadSummary(timeFilter)
-            await loadBudgetStatus()
-            await loadTransactions(timeFilter)
-          }}
-          disabled={loading}
-        >
-          {loading ? 'Loading…' : 'Refresh'}
-        </button>
+
+        <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}>
+          <label style={{ display: 'grid', gap: 6, minWidth: 180 }}>
+            <span style={{ fontSize: 12, opacity: 0.75 }}>Time Filter</span>
+            <select value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)}>
+              <option value="all_time">All Time</option>
+              <option value="this_month">This Month</option>
+              <option value="last_3_months">Last 3 Months</option>
+              <option value="last_6_months">Last 6 Months</option>
+              <option value="this_year">This Year</option>
+            </select>
+          </label>
+
+          <button
+            type="button"
+            onClick={async () => {
+              await loadSummary(timeFilter)
+              await loadBudgetStatus()
+              await loadTransactions(timeFilter)
+            }}
+            disabled={loading}
+          >
+            {loading ? 'Loading…' : 'Refresh'}
+          </button>
+        </div>
       </div>
 
       <div
