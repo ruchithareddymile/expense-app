@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import './App.css'
 
 
@@ -15,6 +16,7 @@ const CATEGORIES = [
   'Other',
 ]
 const API_BASE = 'http://127.0.0.1:8000'
+const CHART_COLORS = ['#22c55e', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#14b8a6', '#f97316', '#ec4899']
 
 function App() {
   const [type, setType] = useState('expense')
@@ -39,6 +41,7 @@ function App() {
   const [showAddCategoryBudget, setShowAddCategoryBudget] = useState(false)
   const [newBudgetCategory, setNewBudgetCategory] = useState('')
   const [newBudgetLimit, setNewBudgetLimit] = useState('')
+  const [activeView, setActiveView] = useState('home')
 
   const isFormValid = useMemo(() => {
     const amt = Number(amount)
@@ -294,6 +297,17 @@ function App() {
     }
   }
 
+  function goToSection(sectionId) {
+    setActiveView('home')
+
+    requestAnimationFrame(() => {
+      const element = document.getElementById(sectionId)
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    })
+  }
+
   const savedCategoryBudgets = categoryBudgets.filter(
     (item) => item.monthly_limit !== null && item.monthly_limit !== undefined
   )
@@ -303,12 +317,87 @@ function App() {
       !savedCategoryBudgets.some((item) => item.category === categoryName)
   )
 
+  const expenseChartData = useMemo(() => {
+    const totals = {}
+
+    items.forEach((item) => {
+      if (item.type !== 'expense') return
+      const categoryName = item.category || 'Other'
+      totals[categoryName] = (totals[categoryName] || 0) + Number(item.amount || 0)
+    })
+
+    return Object.entries(totals)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+  }, [items])
+
+  const totalChartAmount = expenseChartData.reduce((sum, item) => sum + item.value, 0)
+  const topChartCategory = expenseChartData.length > 0 ? expenseChartData[0].name : '—'
+
   return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: 24 }}>
       <h1 style={{ marginBottom: 8 }}>Expense Tracker</h1>
       <p style={{ marginTop: 0, opacity: 0.8 }}>
         Track income and expenses
       </p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16, alignItems: 'center' }}>
+        <a
+          href="#monthly-budget-section"
+          onClick={(e) => {
+            e.preventDefault()
+            goToSection('monthly-budget-section')
+          }}
+          style={{ color: '#60a5fa', fontSize: 14, textDecoration: 'none' }}
+        >
+          Monthly Budget
+        </a>
+        <span style={{ color: '#94a3b8', fontSize: 14 }}>|</span>
+        <a
+          href="#category-budget-section"
+          onClick={(e) => {
+            e.preventDefault()
+            goToSection('category-budget-section')
+          }}
+          style={{ color: '#60a5fa', fontSize: 14, textDecoration: 'none' }}
+        >
+          Category Budget
+        </a>
+        <span style={{ color: '#94a3b8', fontSize: 14 }}>|</span>
+        <a
+          href="#add-expense-section"
+          onClick={(e) => {
+            e.preventDefault()
+            goToSection('add-expense-section')
+          }}
+          style={{ color: '#60a5fa', fontSize: 14, textDecoration: 'none' }}
+        >
+          Add Expense
+        </a>
+        <span style={{ color: '#94a3b8', fontSize: 14 }}>|</span>
+        <a
+          href="#transactions-section"
+          onClick={(e) => {
+            e.preventDefault()
+            goToSection('transactions-section')
+          }}
+          style={{ color: '#60a5fa', fontSize: 14, textDecoration: 'none' }}
+        >
+          Transactions
+        </a>
+        <span style={{ color: '#94a3b8', fontSize: 14 }}>|</span>
+        <a
+          href="#spending-visualization"
+          onClick={(e) => {
+            e.preventDefault()
+            setActiveView('visualization')
+          }}
+          style={{ color: '#60a5fa', fontSize: 14, textDecoration: 'none' }}
+        >
+          Spending Visualization
+        </a>
+      </div>
+      {activeView === 'home' ? (
+        <>
 
       {/* Summary (layout only for now) */}
       <div className="summaryCard">
@@ -345,6 +434,7 @@ function App() {
 
       {/* Monthly Budget (UI only for now) */}
       <div
+        id="monthly-budget-section"
         style={{
           marginTop: 16,
           border: '1px solid #ddd',
@@ -400,6 +490,7 @@ function App() {
       </div>
 
       <div
+        id="category-budget-section"
         style={{
           marginTop: 16,
           border: '1px solid #ddd',
@@ -541,7 +632,7 @@ function App() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12, marginTop: 16 }}>
+      <form id="add-expense-section" onSubmit={handleSubmit} style={{ display: 'grid', gap: 12, marginTop: 16 }}>
         <label style={{ display: 'grid', gap: 6 }}>
           Type
           <select value={type} onChange={(e) => setType(e.target.value)}>
@@ -587,7 +678,7 @@ function App() {
         </div>
       ) : null}
 
-      <div style={{ marginTop: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div id="transactions-section" style={{ marginTop: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <h2 style={{ margin: 0 }}>Transactions</h2>
         <button
           type="button"
@@ -640,6 +731,69 @@ function App() {
           </div>
         ))}
       </div>
+        </>
+      ) : (
+        <div
+          id="spending-visualization"
+          style={{
+            marginTop: 16,
+            border: '1px solid #ddd',
+            borderRadius: 12,
+            padding: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <h2 style={{ margin: 0, fontSize: 18 }}>Spending Visualization</h2>
+            <button type="button" onClick={() => setActiveView('home')}>
+              Back
+            </button>
+          </div>
+
+          <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div style={{ border: '1px solid #eee', borderRadius: 10, padding: 10 }}>
+              <div style={{ fontSize: 12, opacity: 0.75 }}>Top Category</div>
+              <div style={{ fontWeight: 700, marginTop: 4 }}>{topChartCategory}</div>
+            </div>
+
+            <div style={{ border: '1px solid #eee', borderRadius: 10, padding: 10 }}>
+              <div style={{ fontSize: 12, opacity: 0.75 }}>Total Shown</div>
+              <div style={{ fontWeight: 700, marginTop: 4 }}>${totalChartAmount.toFixed(2)}</div>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 12, height: 420 }}>
+            {expenseChartData.length === 0 ? (
+              <div style={{ border: '1px solid #eee', borderRadius: 10, padding: 12 }}>
+                No expense data available for the selected filter.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={expenseChartData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    outerRadius={130}
+                    innerRadius={65}
+                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                  >
+                    {expenseChartData.map((entry, index) => (
+                      <Cell
+                        key={entry.name}
+                        fill={CHART_COLORS[index % CHART_COLORS.length]}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(value) => `$${Number(value).toFixed(2)}`} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
