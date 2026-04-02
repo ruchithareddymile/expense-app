@@ -128,3 +128,22 @@ def test_income_does_not_affect_monthly_spent(tmp_path):
     data = r.json()
 
     assert data["spent_this_month"] == 40
+
+
+def test_transactions_filter_this_month_returns_only_current_month_records(tmp_path):
+    client = make_client(tmp_path)
+
+    current_txn = create_txn(client, 25, "Food", "expense")
+    previous_month_txn = create_txn(client, 40, "Transport", "expense")
+
+    month_start = current_month_start()
+    set_txn_created_at(current_txn["id"], month_start + timedelta(days=1))
+    set_txn_created_at(previous_month_txn["id"], month_start - timedelta(days=1))
+
+    r = client.get("/transactions?time_filter=this_month")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["count"] == 1
+    assert data["items"][0]["id"] == current_txn["id"]
+    assert data["items"][0]["category"] == "Food"
