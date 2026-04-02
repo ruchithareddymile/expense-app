@@ -148,3 +148,25 @@ def test_transactions_filter_this_month_returns_only_current_month_records(tmp_p
     assert data["count"] == 1
     assert data["items"][0]["id"] == current_txn["id"]
     assert data["items"][0]["category"] == "Food"
+
+
+def test_summary_filter_this_year_excludes_previous_year_records(tmp_path):
+    client = make_client(tmp_path)
+
+    current_year_income = create_txn(client, 500, "Other", "income")
+    last_year_expense = create_txn(client, 200, "Food", "expense")
+
+    now = datetime.now(timezone.utc)
+    current_year_date = now.replace(month=1, day=15, hour=12, minute=0, second=0, microsecond=0)
+    last_year_date = current_year_date.replace(year=current_year_date.year - 1)
+
+    set_txn_created_at(current_year_income["id"], current_year_date)
+    set_txn_created_at(last_year_expense["id"], last_year_date)
+
+    r = client.get("/summary?time_filter=this_year")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["income_total"] == 500
+    assert data["expense_total"] == 0
+    assert data["balance"] == 500
