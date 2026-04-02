@@ -1,6 +1,8 @@
 import os
+import sqlite3
 import importlib
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -29,13 +31,34 @@ def create_txn(client: TestClient, amount: float, category: str, txn_type: str, 
         json={"amount": amount, "category": category, "type": txn_type, "note": note},
     )
     assert r.status_code == 201
-    return r.json()
+    data = r.json()
+    return data["transaction"] if "transaction" in data else data
 
 
 def set_budget(client: TestClient, monthly_limit: float):
     r = client.post("/budget", json={"monthly_limit": monthly_limit})
     assert r.status_code == 201
     return r.json()
+
+
+def set_txn_created_at(txn_id: int, dt: datetime):
+    db_path = os.environ["EXPENSE_DB_PATH"]
+    created_at = dt.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "UPDATE transactions SET created_at = ? WHERE id = ?;",
+            (created_at, txn_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def current_month_start() -> datetime:
+    now = datetime.now(timezone.utc)
+    return now.replace(day=1, hour=12, minute=0, second=0, microsecond=0)
 
 
 def test_summary_empty_db_returns_zeros(tmp_path):
