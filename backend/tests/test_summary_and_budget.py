@@ -170,3 +170,23 @@ def test_summary_filter_this_year_excludes_previous_year_records(tmp_path):
     assert data["income_total"] == 500
     assert data["expense_total"] == 0
     assert data["balance"] == 500
+
+
+def test_category_budget_saves_and_loads_in_status_list(tmp_path):
+    client = make_client(tmp_path)
+
+    r = client.post(
+        "/category-budgets",
+        json={"category": "Food", "monthly_limit": 200},
+    )
+    assert r.status_code == 201
+
+    r = client.get("/category-budgets")
+    assert r.status_code == 200
+    data = r.json()
+
+    food_item = next(item for item in data["items"] if item["category"] == "Food")
+    assert food_item["monthly_limit"] == 200
+    assert food_item["spent_this_month"] == 0
+    assert food_item["remaining"] == 200
+    assert food_item["over_budget"] is False
