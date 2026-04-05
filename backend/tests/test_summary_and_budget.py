@@ -218,3 +218,25 @@ def test_expense_save_returns_over_budget_alert_when_category_limit_is_crossed(t
     assert alert["spent_this_month"] == 120
     assert alert["over_budget"] is True
     assert alert["over_by"] == 20
+
+def test_category_budget_status_ignores_income_transactions(tmp_path):
+    client = make_client(tmp_path)
+
+    r = client.post(
+        "/category-budgets",
+        json={"category": "Food", "monthly_limit": 200},
+    )
+    assert r.status_code == 201
+
+    create_txn(client, 50, "Food", "expense")
+    create_txn(client, 300, "Food", "income")
+
+    r = client.get("/category-budgets")
+    assert r.status_code == 200
+    data = r.json()
+
+    food_item = next(item for item in data["items"] if item["category"] == "Food")
+    assert food_item["monthly_limit"] == 200
+    assert food_item["spent_this_month"] == 50
+    assert food_item["remaining"] == 150
+    assert food_item["over_budget"] is False
