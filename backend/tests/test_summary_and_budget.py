@@ -240,3 +240,48 @@ def test_category_budget_status_ignores_income_transactions(tmp_path):
     assert food_item["spent_this_month"] == 50
     assert food_item["remaining"] == 150
     assert food_item["over_budget"] is False
+
+
+def test_transactions_filter_last_3_months_excludes_older_records(tmp_path):
+    client = make_client(tmp_path)
+
+    recent_txn = create_txn(client, 60, "Food", "expense")
+    old_txn = create_txn(client, 90, "Shopping", "expense")
+
+    now = datetime.now(timezone.utc)
+    recent_date = now.replace(day=15, hour=12, minute=0, second=0, microsecond=0)
+    old_date = now - timedelta(days=120)
+
+    set_txn_created_at(recent_txn["id"], recent_date)
+    set_txn_created_at(old_txn["id"], old_date)
+
+    r = client.get("/transactions?time_filter=last_3_months")
+    assert r.status_code == 200
+    data = r.json()
+
+    returned_ids = {item["id"] for item in data["items"]}
+    assert recent_txn["id"] in returned_ids
+    assert old_txn["id"] not in returned_ids
+
+
+def test_category_budgets_endpoint_handles_categories_without_saved_budgets(tmp_path):
+    client = make_client(tmp_path)
+
+    create_txn(client, 35, "Food", "expense")
+
+    r = client.get("/category-budgets")
+    assert r.status_code == 200
+    data = r.json()
+
+    food_item = next(item for item in data["items"] if item["category"] == "Food")
+    shopping_item = next(item for item in data["items"] if item["category"] == "Shopping")
+
+    assert food_item["monthly_limit"] is None
+    assert food_item["spent_this_month"] == 35
+    assert food_item["remaining"] is None
+    assert food_item["over_budget"] is None
+
+    assert shopping_item["monthly_limit"] is None
+    assert shopping_item["spent_this_month"] == 0
+    assert shopping_item["remaining"] is None
+    assert shopping_item["over_budget"] is None
