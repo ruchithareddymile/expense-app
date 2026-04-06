@@ -39,3 +39,27 @@ For category budgeting, the backend stores separate monthly limits for selected 
 The spending visualization is built from filtered expense data grouped by category. The frontend displays the chart in a separate visualization view and uses the selected time filter to keep the chart data consistent with the transaction list and summary values.
 
 To validate correctness, I use automated backend tests with pytest. The tests run on a separate temporary database and confirm that summary totals, time based filtering, category budget values, and over budget behavior match expected results for different transaction scenarios. I also perform manual UI checks to confirm that filters, category budgets, alerts, and visualization update correctly in the application.
+
+# Results
+
+The main result of this review cycle is an improved expense tracker web application that supports more detailed budgeting and spending analysis. Compared to the earlier version, the system now allows users to filter transactions by time range, manage category based monthly budgets, receive over budget alerts after saving an expense, and view spending data through chart based visualization.
+
+## Time Based Transaction Filtering
+
+One important improvement in this review cycle is time based transaction filtering. The application now supports All time, This month, Last 3 months, Last 6 months, and This year. When the user selects one of these options, the transaction list updates to show only the records in that time range. The summary values also change with the selected filter so the totals shown on the screen match the filtered transaction data.
+
+## Category Based Monthly Budgets
+
+Another major result is the addition of category based monthly budgets. In addition to the global monthly budget, the user can now save a separate monthly limit for a selected category such as Food or Shopping. The backend calculates current month spending for each category using only expense transactions. The frontend shows the category budget, the amount spent in the current month, the remaining amount, and whether the category is still within budget or already over budget.
+
+## Over Budget Alert After Saving an Expense
+
+This review cycle also adds an over budget alert for category budgets. When the user saves a new expense, the transaction is first stored in the database. After that, the backend checks whether the updated spending total for that category has crossed the saved monthly budget. If the category is now over budget, the frontend shows a popup alert to inform the user. This keeps the transaction record accurate while also giving immediate feedback about overspending.
+
+## Spending Visualization
+
+The application now includes a spending visualization view. The user can open the chart page from the navigation links on the main screen. The visualization shows expense distribution by category for the selected time filter. It also displays the top spending category and the total amount represented in the chart. This makes it easier to understand where the money is going without reading only tables or raw totals.
+
+## Navigation and User Interface Updates
+
+The user interface was also updated to improve usability. The time filter was moved into the Transactions section so it is placed closer to the transaction list it controls. Navigation links were added below the title so the user can move quickly to Monthly Budget, Category Budget, Add Expense, Transactions, and Spending Visualization. The Spending Visualization link opens a separate view, while the other links keep the user on the main page and move to the correct section.
