@@ -63,3 +63,13 @@ The application now includes a spending visualization view. The user can open th
 ## Navigation and User Interface Updates
 
 The user interface was also updated to improve usability. The time filter was moved into the Transactions section so it is placed closer to the transaction list it controls. Navigation links were added below the title so the user can move quickly to Monthly Budget, Category Budget, Add Expense, Transactions, and Spending Visualization. The Spending Visualization link opens a separate view, while the other links keep the user on the main page and move to the correct section.
+
+# Evaluation
+
+## Backend Testing
+
+Pytest was used to test the backend logic on a separate temporary database. These tests verified that summary totals update correctly, transaction filtering returns the correct records for selected time ranges, category budget calculations use expense transactions only, and over budget logic becomes true when a new expense crosses a category budget. The tests also verified that categories without saved budgets do not break the logic and that category budget status still returns valid values in those cases.
+
+## Manual Checking of Application Behavior
+
+In addition to backend testing, the main user flows were checked manually in the frontend. Changing the selected time filter updated the transaction list and summary values correctly. Category budgets could be added and deleted, over budget alerts appeared after saving an expense that crossed a category limit, and the spending visualization view displayed filtered expense data correctly.
