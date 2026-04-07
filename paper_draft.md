@@ -38,7 +38,7 @@ For category budgeting, the backend stores separate monthly limits for selected 
 
 The spending visualization is built from filtered expense data grouped by category. The frontend displays the chart in a separate visualization view and uses the selected time filter to keep the chart data consistent with the transaction list and summary values.
 
-To validate correctness, I use automated backend tests with pytest. The tests run on a separate temporary database and confirm that summary totals, time based filtering, category budget values, and over budget behavior match expected results for different transaction scenarios. I also perform manual UI checks to confirm that filters, category budgets, alerts, and visualization update correctly in the application.
+To validate correctness, automated backend tests are run using pytest. The tests run on a separate temporary database and confirm that summary totals, time based filtering, category budget values, and over budget behavior match expected results for different transaction scenarios. Manual UI checks are also used to confirm that filters, category budgets, alerts, and visualization update correctly in the application.
 
 # Results
 
@@ -73,3 +73,9 @@ Pytest was used to test the backend logic on a separate temporary database. Thes
 ## Manual Checking of Application Behavior
 
 In addition to backend testing, the main user flows were checked manually in the frontend. Changing the selected time filter updated the transaction list and summary values correctly. Category budgets could be added and deleted, over budget alerts appeared after saving an expense that crossed a category limit, and the spending visualization view displayed filtered expense data correctly.
+
+# Current Limitations
+
+Although the application now supports filtering, category budgets, alerts, visualizations, and backend tests, there are still some limitations. The current testing work focuses mainly on backend logic, while frontend user interface testing is still manual. The project also runs locally for development and demonstration, so deployment and broader user testing are not included in the current scope.
+
+Another limitation is that the category list is still predefined. The user can select from the existing categories, but category creation and category editing are not yet supported. In addition, the current visualization focuses mainly on category based expense distribution, so the analytics support is still limited to the chart types and views implemented in this review cycle.
