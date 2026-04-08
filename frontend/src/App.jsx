@@ -42,6 +42,7 @@ function App() {
   const [newBudgetCategory, setNewBudgetCategory] = useState('')
   const [newBudgetLimit, setNewBudgetLimit] = useState('')
   const [activeView, setActiveView] = useState('home')
+  const currentMonthName = new Date().toLocaleString('en-US', { month: 'long' })
 
   const isFormValid = useMemo(() => {
     const amt = Number(amount)
@@ -432,7 +433,7 @@ function App() {
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <h2 style={{ margin: 0, fontSize: 18 }}>Monthly Budget</h2>
-          <div style={{ fontSize: 12, opacity: 0.75 }}>Current month</div>
+          <div style={{ fontSize: 12, opacity: 0.75 }}>{currentMonthName}</div>
         </div>
 
         <form onSubmit={handleSaveBudget} style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
