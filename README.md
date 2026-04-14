@@ -2,7 +2,7 @@
 
 Where’d It Go? Is a expense tracking web application built as part of my Master’s project. The goal of this project is to help users track their income and expenses and clearly see where their money is going.
 
-This is the working prototype completed for Review Cycle 1.
+This is the working prototype updated through Review Cycle 3.
 
 
 ## Project Overview
@@ -17,6 +17,10 @@ This application allows a user to:
 - Select a predefined category while adding a transaction  
 - Set a monthly budget limit  
 - See monthly budget status (spent this month, remaining, over budget)   
+- Filter transactions by selected time ranges  
+- Set monthly budgets for individual categories  
+- Receive an over budget popup alert after saving an expense  
+- View spending visualization by category  
 
 The main focus for this phase was to build a clean and working full-stack application where the frontend and backend are properly connected.
 
@@ -74,6 +78,16 @@ After saving, the data is stored in the database and the screen updates.
 - Monthly budget status (spent this month, remaining, over budget)
 - Backend tests using pytest
 
+### Review Cycle 3
+
+- Time based transaction filtering with all time, this month, last 3 months, last 6 months, and this year options
+- Filtered summary totals based on the selected time range
+- Category based monthly budgets for predefined categories
+- Delete support for saved category budgets
+- Over budget popup alert after saving an expense that crosses a category budget
+- Spending visualization page for filtered expense data
+- Navigation links for moving between sections and the visualization page
+- Additional backend tests for filtering, category budget logic, and over budget behavior
 
 
 ## Backend Functionality
@@ -86,6 +100,11 @@ The backend provides the following API endpoints:
 - GET /budget → Returns the saved monthly budget (or null if not set)
 - POST /budget → Saves the monthly budget
 - GET /budget/status → Returns monthly spending and budget status
+- GET /category-budgets → Returns category budget status for predefined categories
+- POST /category-budgets → Saves or updates a category budget
+- DELETE /category-budgets/{category_name} → Deletes a saved category budget
+- GET /transactions?time_filter=... → Returns transactions for the selected time range
+- GET /summary?time_filter=... → Returns filtered summary totals
 
 The database is automatically initialized when the server starts.
 
@@ -141,6 +160,7 @@ Install dependencies:
 ```
 npm install
 ```
+This project also uses Recharts for the spending visualization feature.
 
 Start the development server:
 
@@ -180,4 +200,11 @@ At the end of Review Cycle 2:
 - Backend tests pass for summary totals and budget logic.  
 
 
-This serves as the foundation for future features like time based filtering, visualizations, budget alerts, and authentication.
+At the end of Review Cycle 3:
+- Users can filter transactions and summary values by selected time ranges.
+- Users can save and delete monthly budgets for predefined categories.
+- The system shows an over budget popup alert after saving an expense that crosses a category budget.
+- Users can view spending visualization for filtered expense data.
+- Backend tests cover key Review Cycle 3 filtering and budgeting logic.
+
+This project now includes the main Review Cycle 3 features and serves as the foundation for future improvements such as authentication and additional analytics.
