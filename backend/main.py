@@ -37,6 +37,11 @@ class BudgetSet(BaseModel):
     monthly_limit: float = Field(..., gt=0)
 
 
+class CategoryBudgetSet(BaseModel):
+    category: str = Field(..., min_length=1, max_length=50)
+    monthly_limit: float = Field(..., gt=0)
+
+
 # Allow the Vite dev server to call this API from the browser
 app.add_middleware(
     CORSMiddleware,
@@ -74,6 +79,15 @@ def init_db() -> None:
             );
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS category_budgets (
+                category TEXT PRIMARY KEY,
+                monthly_limit REAL NOT NULL CHECK (monthly_limit > 0),
+                updated_at TEXT NOT NULL
+            );
+            """
+        )
         conn.commit()
 
 
@@ -83,15 +97,99 @@ def get_conn() -> sqlite3.Connection:
     return conn
 
 
-def get_summary_totals() -> dict[str, float]:
-    """Compute total income, total expenses, and available balance."""
+ALLOWED_TIME_FILTERS = {
+    "all_time",
+    "this_month",
+    "last_3_months",
+    "last_6_months",
+    "this_year",
+}
+
+PREDEFINED_CATEGORIES = (
+    "Food",
+    "Groceries",
+    "Rent",
+    "Internet",
+    "Utilities",
+    "Transport",
+    "Shopping",
+    "Health",
+    "Entertainment",
+    "Other",
+)
+
+
+def shift_months(dt: datetime, months_back: int) -> datetime:
+    year = dt.year
+    month = dt.month - months_back
+
+    while month <= 0:
+        month += 12
+        year -= 1
+
+    return dt.replace(
+        year=year,
+        month=month,
+        day=1,
+        hour=0,
+        minute=0,
+        second=0,
+        microsecond=0,
+    )
+
+
+def get_time_filter_start(time_filter: str) -> Optional[str]:
+    if time_filter not in ALLOWED_TIME_FILTERS:
+        raise HTTPException(status_code=400, detail="Invalid time filter")
+
+    now_dt = datetime.now(timezone.utc)
+
+    if time_filter == "all_time":
+        return None
+    if time_filter == "this_month":
+        return now_dt.replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
+        ).isoformat(timespec="seconds")
+    if time_filter == "last_3_months":
+        return shift_months(now_dt, 2).isoformat(timespec="seconds")
+    if time_filter == "last_6_months":
+        return shift_months(now_dt, 5).isoformat(timespec="seconds")
+    if time_filter == "this_year":
+        return now_dt.replace(
+            month=1, day=1, hour=0, minute=0, second=0, microsecond=0
+        ).isoformat(timespec="seconds")
+
+    return None
+
+
+def get_summary_totals_by_filter(time_filter: str = "all_time") -> dict[str, float]:
+    start_iso = get_time_filter_start(time_filter)
+
     with get_conn() as conn:
-        income_row = conn.execute(
-            "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'income';"
-        ).fetchone()
-        expense_row = conn.execute(
-            "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'expense';"
-        ).fetchone()
+        if start_iso is None:
+            income_row = conn.execute(
+                "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'income';"
+            ).fetchone()
+            expense_row = conn.execute(
+                "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'expense';"
+            ).fetchone()
+        else:
+            income_row = conn.execute(
+                """
+                SELECT COALESCE(SUM(amount), 0) AS total
+                FROM transactions
+                WHERE type = 'income' AND created_at >= ?;
+                """,
+                (start_iso,),
+            ).fetchone()
+            expense_row = conn.execute(
+                """
+                SELECT COALESCE(SUM(amount), 0) AS total
+                FROM transactions
+                WHERE type = 'expense' AND created_at >= ?;
+                """,
+                (start_iso,),
+            ).fetchone()
 
     income_total = float(income_row["total"] if income_row else 0)
     expense_total = float(expense_row["total"] if expense_row else 0)
@@ -102,6 +200,11 @@ def get_summary_totals() -> dict[str, float]:
         "expense_total": expense_total,
         "balance": balance,
     }
+
+
+def get_summary_totals() -> dict[str, float]:
+    """Compute total income, total expenses, and available balance."""
+    return get_summary_totals_by_filter("all_time")
 
 
 # --- Monthly boundary and budget status helpers ---
@@ -139,6 +242,102 @@ def get_monthly_spent(month_start_iso: str, next_month_start_iso: str) -> float:
     return float(row["total"] if row else 0)
 
 
+def get_category_budget_statuses() -> list[dict[str, Any]]:
+    """Return predefined categories with saved budget and current month spending."""
+    month_start_iso, next_month_start_iso = get_month_bounds_utc()
+
+    with get_conn() as conn:
+        budget_rows = conn.execute(
+            """
+            SELECT category, monthly_limit
+            FROM category_budgets
+            ORDER BY category ASC;
+            """
+        ).fetchall()
+
+        spent_rows = conn.execute(
+            """
+            SELECT category, COALESCE(SUM(amount), 0) AS spent_this_month
+            FROM transactions
+            WHERE type = 'expense'
+              AND created_at >= ?
+              AND created_at < ?
+            GROUP BY category
+            ORDER BY category ASC;
+            """,
+            (month_start_iso, next_month_start_iso),
+        ).fetchall()
+
+    saved_budgets = {row["category"]: float(row["monthly_limit"]) for row in budget_rows}
+    current_spend = {row["category"]: float(row["spent_this_month"]) for row in spent_rows}
+
+    items: list[dict[str, Any]] = []
+    for category in PREDEFINED_CATEGORIES:
+        monthly_limit = saved_budgets.get(category)
+        spent_this_month = current_spend.get(category, 0.0)
+        remaining = None if monthly_limit is None else monthly_limit - spent_this_month
+        over_budget = None if monthly_limit is None else spent_this_month > monthly_limit
+
+        items.append(
+            {
+                "category": category,
+                "monthly_limit": monthly_limit,
+                "spent_this_month": spent_this_month,
+                "remaining": remaining,
+                "over_budget": over_budget,
+            }
+        )
+
+    return items
+
+
+# --- Helper: Get over-budget info for one category for the current month ---
+def get_category_budget_alert(category: str) -> Optional[dict[str, Any]]:
+    """Return over-budget info for one category for the current month."""
+    if category not in PREDEFINED_CATEGORIES:
+        return None
+
+    month_start_iso, next_month_start_iso = get_month_bounds_utc()
+
+    with get_conn() as conn:
+        budget_row = conn.execute(
+            """
+            SELECT monthly_limit
+            FROM category_budgets
+            WHERE category = ?;
+            """,
+            (category,),
+        ).fetchone()
+
+        if budget_row is None:
+            return None
+
+        spent_row = conn.execute(
+            """
+            SELECT COALESCE(SUM(amount), 0) AS spent_this_month
+            FROM transactions
+            WHERE type = 'expense'
+              AND category = ?
+              AND created_at >= ?
+              AND created_at < ?;
+            """,
+            (category, month_start_iso, next_month_start_iso),
+        ).fetchone()
+
+    monthly_limit = float(budget_row["monthly_limit"])
+    spent_this_month = float(spent_row["spent_this_month"] if spent_row else 0)
+    over_budget = spent_this_month > monthly_limit
+    over_by = spent_this_month - monthly_limit if over_budget else 0.0
+
+    return {
+        "category": category,
+        "monthly_limit": monthly_limit,
+        "spent_this_month": spent_this_month,
+        "over_budget": over_budget,
+        "over_by": over_by,
+    }
+
+
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
@@ -151,9 +350,9 @@ def root() -> dict[str, str]:
 
 
 @app.get("/summary")
-def get_summary() -> dict[str, float]:
-    """Return total income, total expenses, and available balance."""
-    return get_summary_totals()
+def get_summary(time_filter: str = "all_time") -> dict[str, float]:
+    """Return total income, total expenses, and available balance for the selected time filter."""
+    return get_summary_totals_by_filter(time_filter)
 
 
 # --- Budget endpoints ---
@@ -230,24 +429,108 @@ def get_budget_status() -> dict[str, Optional[float] | Optional[bool]]:
     }
 
 
+@app.get("/category-budgets")
+def get_category_budgets() -> dict[str, Any]:
+    """Return predefined category budgets with current month status."""
+    items = get_category_budget_statuses()
+    return {"count": len(items), "items": items}
+
+
+
+@app.post("/category-budgets", status_code=201)
+def set_category_budget(payload: CategoryBudgetSet) -> dict[str, Any]:
+    """Create or update a monthly budget for one predefined category."""
+    category = payload.category.strip()
+    if category not in PREDEFINED_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Invalid category")
+
+    updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    try:
+        with get_conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO category_budgets (category, monthly_limit, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(category) DO UPDATE SET
+                    monthly_limit = excluded.monthly_limit,
+                    updated_at = excluded.updated_at;
+                """,
+                (category, float(payload.monthly_limit), updated_at),
+            )
+            conn.commit()
+
+        return {
+            "category": category,
+            "monthly_limit": float(payload.monthly_limit),
+        }
+
+    except sqlite3.Error as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+
+# --- Delete category budget endpoint ---
+@app.delete("/category-budgets/{category_name}")
+def delete_category_budget(category_name: str) -> dict[str, str]:
+    """Delete a saved category budget."""
+    category = category_name.strip()
+
+    if category not in PREDEFINED_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Invalid category")
+
+    try:
+        with get_conn() as conn:
+            row = conn.execute(
+                "SELECT category FROM category_budgets WHERE category = ?;",
+                (category,),
+            ).fetchone()
+
+            if row is None:
+                raise HTTPException(status_code=404, detail="Category budget not found")
+
+            conn.execute(
+                "DELETE FROM category_budgets WHERE category = ?;",
+                (category,),
+            )
+            conn.commit()
+
+        return {"message": "Category budget deleted"}
+
+    except sqlite3.Error as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+
 @app.get("/transactions")
-def list_transactions() -> dict[str, Any]:
-    """Return all saved transactions (latest first)."""
+def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
+    """Return saved transactions for the selected time filter (latest first)."""
+    start_iso = get_time_filter_start(time_filter)
+
     with get_conn() as conn:
-        rows = conn.execute(
-            """
-            SELECT id, amount, category, type, note, created_at
-            FROM transactions
-            ORDER BY datetime(created_at) DESC, id DESC;
-            """
-        ).fetchall()
+        if start_iso is None:
+            rows = conn.execute(
+                """
+                SELECT id, amount, category, type, note, created_at
+                FROM transactions
+                ORDER BY datetime(created_at) DESC, id DESC;
+                """
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, amount, category, type, note, created_at
+                FROM transactions
+                WHERE created_at >= ?
+                ORDER BY datetime(created_at) DESC, id DESC;
+                """,
+                (start_iso,),
+            ).fetchall()
 
     items = [dict(r) for r in rows]
     return {"count": len(items), "items": items}
 
 
 @app.post("/transactions", status_code=201)
-def create_transaction(payload: TransactionCreate) -> Transaction:
+def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
     """Create a transaction row and return the saved record."""
     created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -281,7 +564,16 @@ def create_transaction(payload: TransactionCreate) -> Transaction:
         if row is None:
             raise HTTPException(status_code=500, detail="Failed to read saved transaction")
 
-        return Transaction(**dict(row))
+        saved_transaction = Transaction(**dict(row))
+        budget_alert = None
+
+        if payload.type == "expense":
+            budget_alert = get_category_budget_alert(payload.category.strip())
+
+        return {
+            "transaction": saved_transaction.model_dump(),
+            "budget_alert": budget_alert,
+        }
 
     except sqlite3.Error as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
