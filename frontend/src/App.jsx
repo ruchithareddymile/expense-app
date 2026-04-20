@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import { createTransaction, fetchTransactions } from "./api";
+import TransactionForm from "./components/TransactionForm";
 
 function App() {
   const [type, setType] = useState("expense");
@@ -70,50 +71,19 @@ function App() {
       <h1 style={{ marginBottom: 8 }}>Expense Tracker</h1>
       <p style={{ marginTop: 0, opacity: 0.8 }}>Track income and expenses</p>
 
-      <form
+      <TransactionForm
+        type={type}
+        amount={amount}
+        category={category}
+        note={note}
+        saving={saving}
+        isFormValid={isFormValid}
+        onTypeChange={setType}
+        onAmountChange={setAmount}
+        onCategoryChange={setCategory}
+        onNoteChange={setNote}
         onSubmit={handleSubmit}
-        style={{ display: "grid", gap: 12, marginTop: 16 }}
-      >
-        <label style={{ display: "grid", gap: 6 }}>
-          Type
-          <select value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
-          </select>
-        </label>
-
-        <label style={{ display: "grid", gap: 6 }}>
-          Amount
-          <input
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            inputMode="decimal"
-            placeholder="e.g., 25.50"
-          />
-        </label>
-
-        <label style={{ display: "grid", gap: 6 }}>
-          Category
-          <input
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            placeholder="e.g., Groceries"
-          />
-        </label>
-
-        <label style={{ display: "grid", gap: 6 }}>
-          Note (optional)
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g., Walmart"
-          />
-        </label>
-
-        <button type="submit" disabled={!isFormValid || saving}>
-          {saving ? "Saving…" : "Save transaction"}
-        </button>
-      </form>
+      />
 
       {error ? (
         <div
