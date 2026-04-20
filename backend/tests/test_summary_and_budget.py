@@ -1,0 +1,149 @@
+import os
+import sqlite3
+import importlib
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+
+def make_client(tmp_path):
+    """Create a TestClient backed by a fresh temporary SQLite DB."""
+    test_db = tmp_path / "test_expenses.db"
+    os.environ["EXPENSE_DB_PATH"] = str(test_db)
+
+    # Add backend/ to Python path so we can import main.py normally
+    backend_dir = Path(__file__).resolve().parents[1]
+    if str(backend_dir) not in sys.path:
+        sys.path.insert(0, str(backend_dir))
+
+    import main
+    importlib.reload(main)
+
+    main.init_db()
+    return TestClient(main.app)
+
+
+def create_txn(client: TestClient, amount: float, category: str, txn_type: str, note=None):
+    r = client.post(
+        "/transactions",
+        json={"amount": amount, "category": category, "type": txn_type, "note": note},
+    )
+    assert r.status_code == 201
+    data = r.json()
+    return data["transaction"] if "transaction" in data else data
+
+
+def set_budget(client: TestClient, monthly_limit: float):
+    r = client.post("/budget", json={"monthly_limit": monthly_limit})
+    assert r.status_code == 201
+    return r.json()
+
+
+def set_txn_created_at(txn_id: int, dt: datetime):
+    db_path = os.environ["EXPENSE_DB_PATH"]
+    created_at = dt.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "UPDATE transactions SET created_at = ? WHERE id = ?;",
+            (created_at, txn_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def current_month_start() -> datetime:
+    now = datetime.now(timezone.utc)
+    return now.replace(day=1, hour=12, minute=0, second=0, microsecond=0)
+
+
+def test_summary_empty_db_returns_zeros(tmp_path):
+    client = make_client(tmp_path)
+
+    r = client.get("/summary")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["income_total"] == 0
+    assert data["expense_total"] == 0
+    assert data["balance"] == 0
+
+
+def test_summary_updates_after_income_and_expense(tmp_path):
+    client = make_client(tmp_path)
+
+    create_txn(client, 250, "Other", "income")
+    create_txn(client, 300, "Food", "expense")
+
+    r = client.get("/summary")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["income_total"] == 250
+    assert data["expense_total"] == 300
+    assert data["balance"] == -50
+
+
+def test_budget_saves_and_loads(tmp_path):
+    client = make_client(tmp_path)
+
+    set_budget(client, 100)
+
+    r = client.get("/budget")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["monthly_limit"] == 100
+
+def test_over_budget_becomes_true(tmp_path):
+    client = make_client(tmp_path)
+
+    set_budget(client, 100)
+    create_txn(client, 40, "Food", "expense")
+    create_txn(client, 70, "Food", "expense")
+
+    r = client.get("/budget/status")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["monthly_limit"] == 100
+    assert data["spent_this_month"] == 110
+    assert data["remaining"] == -10
+    assert data["over_budget"] is True
+
+
+def test_income_does_not_affect_monthly_spent(tmp_path):
+    client = make_client(tmp_path)
+
+    set_budget(client, 100)
+    create_txn(client, 40, "Food", "expense")
+    create_txn(client, 500, "Salary", "income")
+
+    r = client.get("/budget/status")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["spent_this_month"] == 40
+
+
+def test_transactions_filter_this_month_returns_only_current_month_records(tmp_path):
+    client = make_client(tmp_path)
+
+    current_txn = create_txn(client, 25, "Food", "expense")
+    previous_month_txn = create_txn(client, 40, "Transport", "expense")
+
+    month_start = current_month_start()
+    set_txn_created_at(current_txn["id"], month_start + timedelta(days=1))
+    set_txn_created_at(previous_month_txn["id"], month_start - timedelta(days=1))
+
+    r = client.get("/transactions?time_filter=this_month")
+    assert r.status_code == 200
+    data = r.json()
+
+    assert data["count"] == 1
+    assert data["items"][0]["id"] == current_txn["id"]
+    assert data["items"][0]["category"] == "Food"
