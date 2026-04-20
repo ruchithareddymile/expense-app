@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import './App.css'
-import { API_BASE, CATEGORIES, CHART_COLORS } from './constants'
+import { CATEGORIES, CHART_COLORS } from './constants'
+import {
+  createTransaction,
+  deleteCategoryBudget,
+  fetchBudget,
+  fetchBudgetStatus,
+  fetchCategoryBudgets,
+  fetchSummary,
+  fetchTransactions,
+  saveBudget,
+  saveCategoryBudget,
+} from './api'
 
 
 
@@ -41,11 +52,7 @@ function App() {
     setError('')
 
     try {
-      const res = await fetch(`${API_BASE}/summary?time_filter=${selectedFilter}`)
-      if (!res.ok) {
-        throw new Error(`GET /summary failed (${res.status})`)
-      }
-      const data = await res.json()
+      const data = await fetchSummary(selectedFilter)
       setSummary({
         income_total: Number(data.income_total) || 0,
         expense_total: Number(data.expense_total) || 0,
@@ -60,11 +67,7 @@ function App() {
     setError('')
 
     try {
-      const res = await fetch(`${API_BASE}/budget`)
-      if (!res.ok) {
-        throw new Error(`GET /budget failed (${res.status})`)
-      }
-      const data = await res.json()
+      const data = await fetchBudget()
 
       if (data && data.monthly_limit !== null && data.monthly_limit !== undefined) {
         setMonthlyLimit(String(data.monthly_limit))
@@ -78,11 +81,7 @@ function App() {
     setError('')
 
     try {
-      const res = await fetch(`${API_BASE}/budget/status`)
-      if (!res.ok) {
-        throw new Error(`GET /budget/status failed (${res.status})`)
-      }
-      const data = await res.json()
+      const data = await fetchBudgetStatus()
       setBudgetStatus({
         monthly_limit: data.monthly_limit ?? null,
         spent_this_month: Number(data.spent_this_month) || 0,
@@ -98,12 +97,7 @@ function App() {
     setError('')
 
     try {
-      const res = await fetch(`${API_BASE}/category-budgets`)
-      if (!res.ok) {
-        throw new Error(`GET /category-budgets failed (${res.status})`)
-      }
-
-      const data = await res.json()
+      const data = await fetchCategoryBudgets()
       const items = Array.isArray(data.items) ? data.items : []
       setCategoryBudgets(items)
     } catch (e) {
@@ -116,11 +110,7 @@ function App() {
     setError('')
 
     try {
-      const res = await fetch(`${API_BASE}/transactions?time_filter=${selectedFilter}`)
-      if (!res.ok) {
-        throw new Error(`GET /transactions failed (${res.status})`)
-      }
-      const data = await res.json()
+      const data = await fetchTransactions(selectedFilter)
       setItems(Array.isArray(data.items) ? data.items : [])
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load transactions')
@@ -155,18 +145,7 @@ function App() {
         note: note.trim() ? note.trim() : null,
       }
 
-      const res = await fetch(`${API_BASE}/transactions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-
-      if (!res.ok) {
-        const text = await res.text()
-        throw new Error(`POST /transactions failed (${res.status}): ${text}`)
-      }
-
-      const data = await res.json()
+      const data = await createTransaction(payload)
       const budgetAlert = data?.budget_alert ?? null
 
       // Clear the form and refresh the list from the database
@@ -204,17 +183,7 @@ function App() {
     setError('')
 
     try {
-      const res = await fetch(`${API_BASE}/budget`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ monthly_limit: limitNum }),
-      })
-
-      if (!res.ok) {
-        const text = await res.text()
-        throw new Error(`POST /budget failed (${res.status}): ${text}`)
-      }
-
+      await saveBudget({ monthly_limit: limitNum })
       await loadBudget()
       await loadBudgetStatus()
     } catch (e) {
@@ -241,20 +210,10 @@ function App() {
     setError('')
 
     try {
-      const res = await fetch(`${API_BASE}/category-budgets`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          category: categoryName,
-          monthly_limit: limitNum,
-        }),
+      await saveCategoryBudget({
+        category: categoryName,
+        monthly_limit: limitNum,
       })
-
-      if (!res.ok) {
-        const text = await res.text()
-        throw new Error(`POST /category-budgets failed (${res.status}): ${text}`)
-      }
-
       setNewBudgetCategory('')
       setNewBudgetLimit('')
       setShowAddCategoryBudget(false)
@@ -268,18 +227,7 @@ function App() {
     setError('')
 
     try {
-      const res = await fetch(
-        `${API_BASE}/category-budgets/${encodeURIComponent(categoryName)}`,
-        {
-          method: 'DELETE',
-        }
-      )
-
-      if (!res.ok) {
-        const text = await res.text()
-        throw new Error(`DELETE /category-budgets failed (${res.status}): ${text}`)
-      }
-
+      await deleteCategoryBudget(categoryName)
       await loadCategoryBudgets()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to delete category budget')
