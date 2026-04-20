@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import './App.css'
 import { CATEGORIES, CHART_COLORS } from './constants'
+import NavigationLinks from './components/NavigationLinks'
 import {
   createTransaction,
   deleteCategoryBudget,
@@ -277,62 +278,10 @@ function App() {
       <p style={{ marginTop: 0, opacity: 0.8 }}>
         Track income and expenses
       </p>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16, alignItems: 'center' }}>
-        <a
-          href="#monthly-budget-section"
-          onClick={(e) => {
-            e.preventDefault()
-            goToSection('monthly-budget-section')
-          }}
-          style={{ color: '#60a5fa', fontSize: 14, textDecoration: 'none' }}
-        >
-          Monthly Budget
-        </a>
-        <span style={{ color: '#94a3b8', fontSize: 14 }}>|</span>
-        <a
-          href="#category-budget-section"
-          onClick={(e) => {
-            e.preventDefault()
-            goToSection('category-budget-section')
-          }}
-          style={{ color: '#60a5fa', fontSize: 14, textDecoration: 'none' }}
-        >
-          Category Budget
-        </a>
-        <span style={{ color: '#94a3b8', fontSize: 14 }}>|</span>
-        <a
-          href="#add-expense-section"
-          onClick={(e) => {
-            e.preventDefault()
-            goToSection('add-expense-section')
-          }}
-          style={{ color: '#60a5fa', fontSize: 14, textDecoration: 'none' }}
-        >
-          Add Expense
-        </a>
-        <span style={{ color: '#94a3b8', fontSize: 14 }}>|</span>
-        <a
-          href="#transactions-section"
-          onClick={(e) => {
-            e.preventDefault()
-            goToSection('transactions-section')
-          }}
-          style={{ color: '#60a5fa', fontSize: 14, textDecoration: 'none' }}
-        >
-          Transactions
-        </a>
-        <span style={{ color: '#94a3b8', fontSize: 14 }}>|</span>
-        <a
-          href="#spending-visualization"
-          onClick={(e) => {
-            e.preventDefault()
-            setActiveView('visualization')
-          }}
-          style={{ color: '#60a5fa', fontSize: 14, textDecoration: 'none' }}
-        >
-          Spending Visualization
-        </a>
-      </div>
+      <NavigationLinks
+        goToSection={goToSection}
+        setActiveView={setActiveView}
+      />
       {activeView === 'home' ? (
         <>
 
