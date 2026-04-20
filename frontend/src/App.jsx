@@ -42,6 +42,7 @@ function App() {
   const [newBudgetCategory, setNewBudgetCategory] = useState('')
   const [newBudgetLimit, setNewBudgetLimit] = useState('')
   const [activeView, setActiveView] = useState('home')
+  const currentMonthName = new Date().toLocaleString('en-US', { month: 'long' })
 
   const isFormValid = useMemo(() => {
     const amt = Number(amount)
@@ -432,7 +433,7 @@ function App() {
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <h2 style={{ margin: 0, fontSize: 18 }}>Monthly Budget</h2>
-          <div style={{ fontSize: 12, opacity: 0.75 }}>Current month</div>
+          <div style={{ fontSize: 12, opacity: 0.75 }}>{currentMonthName}</div>
         </div>
 
         <form onSubmit={handleSaveBudget} style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
@@ -620,45 +621,57 @@ function App() {
         </div>
       </div>
 
-      <form id="add-expense-section" onSubmit={handleSubmit} style={{ display: 'grid', gap: 12, marginTop: 16 }}>
-        <label style={{ display: 'grid', gap: 6 }}>
-          Type
-          <select value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
-          </select>
-        </label>
+      <div
+        id="add-expense-section"
+        style={{
+          marginTop: 16,
+          border: '1px solid #ddd',
+          borderRadius: 12,
+          padding: 12,
+        }}
+      >
+        <h2 style={{ margin: 0, fontSize: 18 }}>Add Expense</h2>
 
-        <label style={{ display: 'grid', gap: 6 }}>
-          Amount
-          <input
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            inputMode="decimal"
-            placeholder="e.g., 25.50"
-          />
-        </label>
+        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12, marginTop: 12 }}>
+          <label style={{ display: 'grid', gap: 6 }}>
+            Type
+            <select value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+            </select>
+          </label>
 
-        <label style={{ display: 'grid', gap: 6 }}>
-          Category
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
+          <label style={{ display: 'grid', gap: 6 }}>
+            Amount
+            <input
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              inputMode="decimal"
+              placeholder="e.g., 25.50"
+            />
+          </label>
 
-        <label style={{ display: 'grid', gap: 6 }}>
-          Note (optional)
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g., Walmart" />
-        </label>
+          <label style={{ display: 'grid', gap: 6 }}>
+            Category
+            <select value={category} onChange={(e) => setCategory(e.target.value)}>
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        <button type="submit" disabled={!isFormValid || saving}>
-          {saving ? 'Saving…' : 'Save transaction'}
-        </button>
-      </form>
+          <label style={{ display: 'grid', gap: 6 }}>
+            Note (optional)
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g., Walmart" />
+          </label>
+
+          <button type="submit" disabled={!isFormValid || saving}>
+            {saving ? 'Saving…' : 'Save transaction'}
+          </button>
+        </form>
+      </div>
 
       {error ? (
         <div style={{ marginTop: 12, padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
@@ -669,79 +682,87 @@ function App() {
       <div
         id="transactions-section"
         style={{
-          marginTop: 24,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}
-      >
-        <h2 style={{ margin: 0 }}>Transactions</h2>
-
-        <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}>
-          <label style={{ display: 'grid', gap: 6, minWidth: 180 }}>
-            <span style={{ fontSize: 12, opacity: 0.75 }}>Time Filter</span>
-            <select value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)}>
-              <option value="all_time">All Time</option>
-              <option value="this_month">This Month</option>
-              <option value="last_3_months">Last 3 Months</option>
-              <option value="last_6_months">Last 6 Months</option>
-              <option value="this_year">This Year</option>
-            </select>
-          </label>
-
-          <button
-            type="button"
-            onClick={async () => {
-              await loadSummary(timeFilter)
-              await loadBudgetStatus()
-              await loadTransactions(timeFilter)
-            }}
-            disabled={loading}
-          >
-            {loading ? 'Loading…' : 'Refresh'}
-          </button>
-        </div>
-      </div>
-
-      <div
-        style={{
-          marginTop: 12,
+          marginTop: 16,
           border: '1px solid #ddd',
-          borderRadius: 8,
+          borderRadius: 12,
           padding: 12,
-          maxHeight: 320,
-          overflowY: 'auto',
         }}
       >
-        {items.length === 0 && !loading ? <div>No transactions yet.</div> : null}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: 18 }}>Transactions</h2>
 
-        {items.map((t) => (
-          <div
-            key={t.id}
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              gap: 12,
-              padding: '10px 6px',
-              borderBottom: '1px solid #eee',
-            }}
-          >
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {t.category}
-              </div>
-              <div style={{ fontSize: 12, opacity: 0.75 }}>
-                {t.type} • {t.created_at}{t.note ? ` • ${t.note}` : ''}
-              </div>
-            </div>
+          <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}>
+            <label style={{ display: 'grid', gap: 6, minWidth: 180 }}>
+              <span style={{ fontSize: 12, opacity: 0.75 }}>Time Filter</span>
+              <select value={timeFilter} onChange={(e) => setTimeFilter(e.target.value)}>
+                <option value="all_time">All Time</option>
+                <option value="this_month">This Month</option>
+                <option value="last_3_months">Last 3 Months</option>
+                <option value="last_6_months">Last 6 Months</option>
+                <option value="this_year">This Year</option>
+              </select>
+            </label>
 
-            <div style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
-              {Number(t.amount).toFixed(2)}
-            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                await loadSummary(timeFilter)
+                await loadBudgetStatus()
+                await loadTransactions(timeFilter)
+              }}
+              disabled={loading}
+            >
+              {loading ? 'Loading…' : 'Refresh'}
+            </button>
           </div>
-        ))}
+        </div>
+
+        <div
+          style={{
+            marginTop: 12,
+            border: '1px solid #eee',
+            borderRadius: 10,
+            padding: 12,
+            maxHeight: 320,
+            overflowY: 'auto',
+          }}
+        >
+          {items.length === 0 && !loading ? <div>No transactions yet.</div> : null}
+
+          {items.map((t) => (
+            <div
+              key={t.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 12,
+                padding: '10px 6px',
+                borderBottom: '1px solid #eee',
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {t.category}
+                </div>
+                <div style={{ fontSize: 12, opacity: 0.75 }}>
+                  {t.type} • {t.created_at}{t.note ? ` • ${t.note}` : ''}
+                </div>
+              </div>
+
+              <div style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                {Number(t.amount).toFixed(2)}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
         </>
       ) : (
