@@ -1,22 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import './App.css'
+import { API_BASE, CATEGORIES, CHART_COLORS } from './constants'
 
 
-const CATEGORIES = [
-  'Food',
-  'Groceries',
-  'Rent',
-  'Internet',
-  'Utilities',
-  'Transport',
-  'Shopping',
-  'Health',
-  'Entertainment',
-  'Other',
-]
-const API_BASE = 'http://127.0.0.1:8000'
-const CHART_COLORS = ['#22c55e', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#14b8a6', '#f97316', '#ec4899']
+
 
 function App() {
   const [type, setType] = useState('expense')
