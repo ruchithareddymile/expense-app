@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import './App.css'
-import { CATEGORIES, CHART_COLORS } from './constants'
+import { CATEGORIES } from './constants'
 import CategoryBudgetsSection from './components/CategoryBudgetsSection'
 import MonthlyBudgetSection from './components/MonthlyBudgetSection'
 import NavigationLinks from './components/NavigationLinks'
