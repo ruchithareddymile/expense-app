@@ -42,6 +42,14 @@ function TransactionList({ items, loading }) {
                 >
                   View Receipt
                 </a>
+                {' • '}
+                <a
+                  href={`${API_BASE}/transactions/${t.id}/receipt`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Download Receipt
+                </a>
               </div>
             ) : null}
           </div>
