@@ -36,7 +36,7 @@ function TransactionList({ items, loading }) {
                 <span style={{ opacity: 0.75 }}>Receipt attached</span>
                 {' • '}
                 <a
-                  href={`${API_BASE}/transactions/${t.id}/receipt`}
+                  href={`${API_BASE}/transactions/${t.id}/receipt/preview`}
                   target="_blank"
                   rel="noreferrer"
                 >
