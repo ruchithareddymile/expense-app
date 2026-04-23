@@ -93,3 +93,14 @@ def test_upload_receipt_for_missing_transaction_returns_404(tmp_path: Path):
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Transaction not found"
+
+
+def test_get_receipt_without_uploaded_file_returns_404(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+
+    transaction_id = create_sample_transaction(client)
+
+    response = client.get(f"/transactions/{transaction_id}/receipt")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Receipt not found for this transaction"
