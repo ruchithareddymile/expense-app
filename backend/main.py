@@ -30,6 +30,9 @@ class TransactionCreate(BaseModel):
 class Transaction(TransactionCreate):
     id: int
     created_at: str
+    receipt_file_name: Optional[str] = None
+    receipt_file_path: Optional[str] = None
+    receipt_uploaded_at: Optional[str] = None
 
 
 # Budget models
@@ -66,7 +69,10 @@ def init_db() -> None:
                 category TEXT NOT NULL,
                 type TEXT NOT NULL CHECK (type IN ('income', 'expense')),
                 note TEXT,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                receipt_file_name TEXT,
+                receipt_file_path TEXT,
+                receipt_uploaded_at TEXT
             );
             """
         )
@@ -509,7 +515,8 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
         if start_iso is None:
             rows = conn.execute(
                 """
-                SELECT id, amount, category, type, note, created_at
+                SELECT id, amount, category, type, note, created_at,
+                       receipt_file_name, receipt_file_path, receipt_uploaded_at
                 FROM transactions
                 ORDER BY datetime(created_at) DESC, id DESC;
                 """
@@ -517,7 +524,8 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
         else:
             rows = conn.execute(
                 """
-                SELECT id, amount, category, type, note, created_at
+                SELECT id, amount, category, type, note, created_at,
+                       receipt_file_name, receipt_file_path, receipt_uploaded_at
                 FROM transactions
                 WHERE created_at >= ?
                 ORDER BY datetime(created_at) DESC, id DESC;
@@ -554,7 +562,8 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
 
             row = conn.execute(
                 """
-                SELECT id, amount, category, type, note, created_at
+                SELECT id, amount, category, type, note, created_at,
+                       receipt_file_name, receipt_file_path, receipt_uploaded_at
                 FROM transactions
                 WHERE id = ?;
                 """,
