@@ -18,6 +18,7 @@ import {
   fetchTransactions,
   saveBudget,
   saveCategoryBudget,
+  uploadReceipt,
 } from './api'
 
 
@@ -28,6 +29,7 @@ function App() {
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('Other')
   const [note, setNote] = useState('')
+  const [receiptFile, setReceiptFile] = useState(null)
   const [timeFilter, setTimeFilter] = useState('all_time')
 
   const [items, setItems] = useState([])
@@ -152,12 +154,18 @@ function App() {
       }
 
       const data = await createTransaction(payload)
+      const savedTransaction = data?.transaction ?? null
       const budgetAlert = data?.budget_alert ?? null
+
+      if (receiptFile && savedTransaction?.id) {
+        await uploadReceipt(savedTransaction.id, receiptFile)
+      }
 
       // Clear the form and refresh the list from the database
       setAmount('')
       setCategory('Other')
       setNote('')
+      setReceiptFile(null)
       await loadTransactions(timeFilter)
       await loadSummary(timeFilter)
       await loadBudgetStatus()
@@ -320,10 +328,12 @@ function App() {
         handleSubmit={handleSubmit}
         isFormValid={isFormValid}
         note={note}
+        receiptFile={receiptFile}
         saving={saving}
         setAmount={setAmount}
         setCategory={setCategory}
         setNote={setNote}
+        setReceiptFile={setReceiptFile}
         setType={setType}
         type={type}
       />
