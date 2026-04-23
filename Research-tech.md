@@ -333,3 +333,139 @@ I will also do manual UI checks to confirm:
 - the popup alert appears only when a category goes over budget
 - the chart displays correct category totals
 - the top category and total shown match the filtered data
+
+## Review Cycle 4 Research Notes: Receipt Upload and Storage
+
+For Review Cycle 4, I am adding a receipt upload feature to my expense tracking web application. The goal is to allow users to attach a receipt file to an expense and keep it linked with the transaction.
+
+This section explains the approach I researched and the final design I selected.
+
+## What receipt upload means in my app
+
+In my application, a receipt is a file attached to an expense transaction. The system should allow the user to:
+- upload a receipt when creating an expense
+- attach a receipt to an existing transaction
+- view the receipt later
+- download the receipt if needed
+
+## Options I considered
+
+### Option 1: Store files in the database
+
+One option was to store receipt files directly in SQLite using BLOB data.
+
+Advantages:
+- everything stored in one place
+- no separate file handling
+
+Disadvantages:
+- database size increases quickly
+- slower performance for large files
+- harder to debug and manage
+
+### Option 2: Store files in the filesystem (chosen approach)
+
+Another option was to store receipt files in a local folder and save only metadata in the database.
+
+Advantages:
+- database remains small
+- better performance for file access
+- easier to manage files
+- simple to implement for this project
+
+Disadvantages:
+- files and database are stored separately
+
+I selected this approach because it is simple and fits the scope of this project.
+
+## Final storage approach
+
+Receipt files are stored in a local folder:
+
+`backend/uploads/receipts`
+
+The database stores only metadata:
+- receipt_file_name
+- receipt_file_path
+- receipt_uploaded_at
+
+Each receipt is linked to a transaction using the transaction ID.
+
+## Backend design
+
+The backend supports receipt handling using FastAPI.
+
+Endpoints used:
+
+- POST `/transactions/{id}/receipt`
+  - uploads and saves the file
+  - updates the transaction with receipt metadata
+
+- GET `/transactions/{id}/receipt`
+  - returns the file for download
+
+- GET `/transactions/{id}/receipt/preview`
+  - returns the file for browser preview
+
+FastAPI UploadFile is used because it supports efficient file handling.
+
+## Frontend integration
+
+The frontend was updated to support receipt handling:
+
+- file input added to the transaction form
+- after creating a transaction, the receipt is uploaded using the transaction ID
+- transaction list shows:
+  - receipt attached indicator
+  - view receipt option
+  - download receipt option
+
+## Small example
+
+User adds an expense:
+- amount: 20
+- category: food
+- uploads receipt image
+
+System:
+- creates transaction with ID = 5
+- saves file in uploads folder
+- stores file path in database
+- allows user to view or download later
+
+## What I learned
+
+### 1) File type support
+Browsers support preview for common formats like PNG, JPG, and PDF. Some formats like HEIC may not preview in all browsers.
+
+### 2) Separation of concerns
+Keeping files outside the database makes the system simpler and faster.
+
+### 3) System limitations
+This approach works well for local development but is not suitable for large scale systems. In production, cloud storage such as AWS S3 would be a better option.
+
+## How I will test it
+
+I will test the receipt feature in both the backend and frontend.
+
+Backend tests will verify:
+- receipt upload works for a valid transaction
+- receipt retrieval works for a valid transaction
+- uploading a receipt for a missing transaction returns an error
+- retrieving a receipt when no receipt exists returns an error
+
+Frontend and manual checks will verify:
+- the user can choose a receipt file in the transaction form
+- the receipt uploads after the transaction is created
+- the transaction list shows that a receipt is attached
+- the user can preview the receipt in the browser
+- the user can download the receipt from the app
+
+## Final decision
+
+I decided to use:
+- FastAPI for file upload handling
+- local filesystem for file storage
+- SQLite for storing metadata
+
+This approach is simple, efficient, and easy to explain in the final paper and demo.
