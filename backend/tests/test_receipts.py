@@ -82,3 +82,14 @@ def test_get_receipt_for_valid_transaction(tmp_path: Path):
 
     assert response.status_code == 200
     assert response.content == file_content
+
+def test_upload_receipt_for_missing_transaction_returns_404(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+
+    response = client.post(
+        "/transactions/999/receipt",
+        files={"file": ("receipt.pdf", io.BytesIO(b"test"), "application/pdf")},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Transaction not found"
