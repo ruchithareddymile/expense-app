@@ -5,10 +5,12 @@ function TransactionForm({
   handleSubmit,
   isFormValid,
   note,
+  receiptFile,
   saving,
   setAmount,
   setCategory,
   setNote,
+  setReceiptFile,
   setType,
   type,
 }) {
@@ -57,6 +59,20 @@ function TransactionForm({
         <label style={{ display: 'grid', gap: 6 }}>
           Note (optional)
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g., Walmart" />
+        </label>
+
+        <label style={{ display: 'grid', gap: 6 }}>
+          Receipt
+          <input
+            type="file"
+            accept="image/*,.pdf"
+            onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
+          />
+          {receiptFile ? (
+            <span style={{ fontSize: 12, opacity: 0.7 }}>
+              Selected: {receiptFile.name}
+            </span>
+          ) : null}
         </label>
 
         <button type="submit" disabled={!isFormValid || saving}>
