@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -18,6 +20,13 @@ def get_db_path() -> Path:
     if env_path:
         return Path(env_path)
     return Path(__file__).parent / "expenses.db"
+
+
+# --- Receipts directory helper ---
+def get_receipts_dir() -> Path:
+    base = Path(__file__).parent / "uploads" / "receipts"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
 
 
 class TransactionCreate(BaseModel):
@@ -297,7 +306,7 @@ def get_category_budget_statuses() -> list[dict[str, Any]]:
     return items
 
 
-# --- Helper: Get over-budget info for one category for the current month ---
+ # --- Helper: Get over-budget info for one category for the current month ---
 def get_category_budget_alert(category: str) -> Optional[dict[str, Any]]:
     """Return over-budget info for one category for the current month."""
     if category not in PREDEFINED_CATEGORIES:
@@ -537,6 +546,7 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
     return {"count": len(items), "items": items}
 
 
+
 @app.post("/transactions", status_code=201)
 def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
     """Create a transaction row and return the saved record."""
@@ -586,3 +596,63 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
 
     except sqlite3.Error as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+
+# --- Upload receipt endpoint ---
+@app.post("/transactions/{transaction_id}/receipt", status_code=201)
+def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[str, Any]:
+    """Upload a receipt file for an existing transaction and link it."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id FROM transactions WHERE id = ?;",
+            (transaction_id,),
+        ).fetchone()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    suffix = Path(file.filename).suffix if file.filename else ""
+    unique_name = f"{uuid4().hex}{suffix}"
+
+    receipts_dir = get_receipts_dir()
+    file_path = receipts_dir / unique_name
+
+    try:
+        with file_path.open("wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to save file: {e}")
+
+    uploaded_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    try:
+        with get_conn() as conn:
+            conn.execute(
+                """
+                UPDATE transactions
+                SET receipt_file_name = ?,
+                    receipt_file_path = ?,
+                    receipt_uploaded_at = ?
+                WHERE id = ?;
+                """,
+                (unique_name, str(file_path), uploaded_at, transaction_id),
+            )
+            conn.commit()
+
+            updated = conn.execute(
+                """
+                SELECT id, amount, category, type, note, created_at,
+                       receipt_file_name, receipt_file_path, receipt_uploaded_at
+                FROM transactions
+                WHERE id = ?;
+                """,
+                (transaction_id,),
+            ).fetchone()
+
+    except sqlite3.Error as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+    if updated is None:
+        raise HTTPException(status_code=500, detail="Failed to read updated transaction")
+
+    return {"transaction": Transaction(**dict(updated)).model_dump()}
