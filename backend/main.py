@@ -687,3 +687,33 @@ def get_receipt(transaction_id: int) -> FileResponse:
         raise HTTPException(status_code=404, detail="Receipt file is missing")
 
     return FileResponse(path=file_path, filename=receipt_file_name)
+
+
+# --- Preview receipt endpoint ---
+@app.get("/transactions/{transaction_id}/receipt/preview")
+def preview_receipt(transaction_id: int) -> FileResponse:
+    """Return the uploaded receipt file inline for browser preview."""
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT receipt_file_path, receipt_file_name
+            FROM transactions
+            WHERE id = ?;
+            """,
+            (transaction_id,),
+        ).fetchone()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    receipt_file_path = row["receipt_file_path"]
+    receipt_file_name = row["receipt_file_name"]
+
+    if not receipt_file_path or not receipt_file_name:
+        raise HTTPException(status_code=404, detail="Receipt not found for this transaction")
+
+    file_path = Path(receipt_file_path)
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Receipt file is missing")
+
+    return FileResponse(path=file_path)
