@@ -9,6 +9,7 @@ from typing import Any, Optional
 from uuid import uuid4
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -656,3 +657,33 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
         raise HTTPException(status_code=500, detail="Failed to read updated transaction")
 
     return {"transaction": Transaction(**dict(updated)).model_dump()}
+
+
+# --- Download receipt endpoint ---
+@app.get("/transactions/{transaction_id}/receipt")
+def get_receipt(transaction_id: int) -> FileResponse:
+    """Return the uploaded receipt file for a transaction."""
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT receipt_file_path, receipt_file_name
+            FROM transactions
+            WHERE id = ?;
+            """,
+            (transaction_id,),
+        ).fetchone()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    receipt_file_path = row["receipt_file_path"]
+    receipt_file_name = row["receipt_file_name"]
+
+    if not receipt_file_path or not receipt_file_name:
+        raise HTTPException(status_code=404, detail="Receipt not found for this transaction")
+
+    file_path = Path(receipt_file_path)
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Receipt file is missing")
+
+    return FileResponse(path=file_path, filename=receipt_file_name)
