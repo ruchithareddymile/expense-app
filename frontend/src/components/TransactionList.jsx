@@ -1,3 +1,4 @@
+import { API_BASE } from '../constants'
 function TransactionList({ items, loading }) {
   return (
     <div
@@ -30,6 +31,19 @@ function TransactionList({ items, loading }) {
             <div style={{ fontSize: 12, opacity: 0.75 }}>
               {t.type} • {t.created_at}{t.note ? ` • ${t.note}` : ''}
             </div>
+            {t.receipt_file_name ? (
+              <div style={{ marginTop: 4, fontSize: 12 }}>
+                <span style={{ opacity: 0.75 }}>Receipt attached</span>
+                {' • '}
+                <a
+                  href={`${API_BASE}/transactions/${t.id}/receipt`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View Receipt
+                </a>
+              </div>
+            ) : null}
           </div>
 
           <div style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
