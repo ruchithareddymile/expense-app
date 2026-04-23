@@ -65,3 +65,20 @@ def test_upload_receipt_for_valid_transaction(tmp_path: Path):
     saved_path = Path(data["receipt_file_path"])
     assert saved_path.exists()
     assert saved_path.is_file()
+
+def test_get_receipt_for_valid_transaction(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+
+    transaction_id = create_sample_transaction(client)
+
+    file_content = b"sample receipt body"
+    upload_response = client.post(
+        f"/transactions/{transaction_id}/receipt",
+        files={"file": ("receipt.pdf", io.BytesIO(file_content), "application/pdf")},
+    )
+    assert upload_response.status_code == 201
+
+    response = client.get(f"/transactions/{transaction_id}/receipt")
+
+    assert response.status_code == 200
+    assert response.content == file_content
