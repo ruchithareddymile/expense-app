@@ -73,6 +73,18 @@ export async function createTransaction(payload) {
   return parseJsonResponse(res, 'POST /transactions failed')
 }
 
+export async function uploadReceipt(transactionId, file) {
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const res = await fetch(`${API_BASE}/transactions/${transactionId}/receipt`, {
+    method: 'POST',
+    body: formData,
+  })
+
+  return parseJsonResponse(res, 'POST /transactions/{transaction_id}/receipt failed')
+}
+
 export async function saveBudget(payload) {
   const res = await fetch(`${API_BASE}/budget`, {
     method: 'POST',
