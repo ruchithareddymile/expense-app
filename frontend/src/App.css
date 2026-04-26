@@ -1,17 +1,36 @@
+/* Theme variables and base body styles */
+:root {
+  --color-primary: #0b1220;
+  --color-primary-soft: #111827;
+  --color-page-bg: #f3f8ff;
+  --color-card-bg: #ffffff;
+  --color-border: #dbe4f0;
+  --color-text: #172b45;
+  --color-muted: #5f6f85;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--color-page-bg);
+  color: var(--color-text);
+}
+
 #root {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 2rem;
+  padding: 3rem 2rem;
   text-align: left;
 }
 
 /* Summary card */
 .summaryCard {
   margin-top: 16px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--color-primary-soft);
   border-radius: 14px;
   padding: 16px;
-  background: #0b1220;
+  background: var(--color-primary);
   color: #ffffff;
 }
 
