@@ -51,15 +51,76 @@ button:disabled {
   margin-top: 16px;
   border: 1px solid var(--color-primary-soft);
   border-radius: 14px;
-  padding: 16px;
+  padding: 18px;
   background: var(--color-primary);
   color: #ffffff;
+  box-shadow: 0 10px 28px rgba(11, 18, 32, 0.16);
 }
 
 .summaryHeader {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* Card and form polish */
+section,
+.card {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: rgba(255,255,255,0.72);
+  box-shadow: 0 8px 24px rgba(11,18,32,0.06);
+}
+
+section {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+}
+
+form {
+  padding: 0;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+input,
+select,
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #ffffff;
+  color: var(--color-text);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--color-primary-soft);
+  box-shadow: 0 0 0 3px rgba(11,18,32,0.08);
+}
+
+input[type="file"] {
+  padding: 8px;
+}
+
+form > div,
+section > div {
+  margin-bottom: 0.9rem;
+}
+
+section h2,
+section h3 {
+  margin-top: 0;
+  color: var(--color-primary);
 }
 
 .summaryLabel {
