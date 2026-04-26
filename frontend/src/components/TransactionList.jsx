@@ -29,7 +29,7 @@ function TransactionList({ items, loading }) {
               {t.category}
             </div>
             <div style={{ fontSize: 12, opacity: 0.75 }}>
-              {t.type} • {t.created_at}{t.note ? ` • ${t.note}` : ''}
+              {t.type} • {t.created_at?.split('T')[0]}{t.note ? ` • ${t.note}` : ''}
             </div>
             {t.receipt_file_name ? (
               <div style={{ marginTop: 4, fontSize: 12 }}>
