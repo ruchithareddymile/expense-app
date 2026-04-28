@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -20,6 +23,13 @@ def get_db_path() -> Path:
     return Path(__file__).parent / "expenses.db"
 
 
+# --- Receipts directory helper ---
+def get_receipts_dir() -> Path:
+    base = Path(__file__).parent / "uploads" / "receipts"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
 class TransactionCreate(BaseModel):
     amount: float = Field(..., gt=0)
     category: str = Field(..., min_length=1, max_length=50)
@@ -30,6 +40,9 @@ class TransactionCreate(BaseModel):
 class Transaction(TransactionCreate):
     id: int
     created_at: str
+    receipt_file_name: Optional[str] = None
+    receipt_file_path: Optional[str] = None
+    receipt_uploaded_at: Optional[str] = None
 
 
 # Budget models
@@ -45,10 +58,10 @@ class CategoryBudgetSet(BaseModel):
 # Allow the Vite dev server to call this API from the browser
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=True,
-    allow_methods=["*"] ,
-    allow_headers=["*"] ,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -66,7 +79,10 @@ def init_db() -> None:
                 category TEXT NOT NULL,
                 type TEXT NOT NULL CHECK (type IN ('income', 'expense')),
                 note TEXT,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                receipt_file_name TEXT,
+                receipt_file_path TEXT,
+                receipt_uploaded_at TEXT
             );
             """
         )
@@ -291,7 +307,7 @@ def get_category_budget_statuses() -> list[dict[str, Any]]:
     return items
 
 
-# --- Helper: Get over-budget info for one category for the current month ---
+ # --- Helper: Get over-budget info for one category for the current month ---
 def get_category_budget_alert(category: str) -> Optional[dict[str, Any]]:
     """Return over-budget info for one category for the current month."""
     if category not in PREDEFINED_CATEGORIES:
@@ -509,7 +525,8 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
         if start_iso is None:
             rows = conn.execute(
                 """
-                SELECT id, amount, category, type, note, created_at
+                SELECT id, amount, category, type, note, created_at,
+                       receipt_file_name, receipt_file_path, receipt_uploaded_at
                 FROM transactions
                 ORDER BY datetime(created_at) DESC, id DESC;
                 """
@@ -517,7 +534,8 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
         else:
             rows = conn.execute(
                 """
-                SELECT id, amount, category, type, note, created_at
+                SELECT id, amount, category, type, note, created_at,
+                       receipt_file_name, receipt_file_path, receipt_uploaded_at
                 FROM transactions
                 WHERE created_at >= ?
                 ORDER BY datetime(created_at) DESC, id DESC;
@@ -527,6 +545,7 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
 
     items = [dict(r) for r in rows]
     return {"count": len(items), "items": items}
+
 
 
 @app.post("/transactions", status_code=201)
@@ -554,7 +573,8 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
 
             row = conn.execute(
                 """
-                SELECT id, amount, category, type, note, created_at
+                SELECT id, amount, category, type, note, created_at,
+                       receipt_file_name, receipt_file_path, receipt_uploaded_at
                 FROM transactions
                 WHERE id = ?;
                 """,
@@ -577,3 +597,123 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
 
     except sqlite3.Error as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+
+# --- Upload receipt endpoint ---
+@app.post("/transactions/{transaction_id}/receipt", status_code=201)
+def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[str, Any]:
+    """Upload a receipt file for an existing transaction and link it."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id FROM transactions WHERE id = ?;",
+            (transaction_id,),
+        ).fetchone()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    suffix = Path(file.filename).suffix if file.filename else ""
+    unique_name = f"{uuid4().hex}{suffix}"
+
+    receipts_dir = get_receipts_dir()
+    file_path = receipts_dir / unique_name
+
+    try:
+        with file_path.open("wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to save file: {e}")
+
+    uploaded_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    try:
+        with get_conn() as conn:
+            conn.execute(
+                """
+                UPDATE transactions
+                SET receipt_file_name = ?,
+                    receipt_file_path = ?,
+                    receipt_uploaded_at = ?
+                WHERE id = ?;
+                """,
+                (unique_name, str(file_path), uploaded_at, transaction_id),
+            )
+            conn.commit()
+
+            updated = conn.execute(
+                """
+                SELECT id, amount, category, type, note, created_at,
+                       receipt_file_name, receipt_file_path, receipt_uploaded_at
+                FROM transactions
+                WHERE id = ?;
+                """,
+                (transaction_id,),
+            ).fetchone()
+
+    except sqlite3.Error as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+    if updated is None:
+        raise HTTPException(status_code=500, detail="Failed to read updated transaction")
+
+    return {"transaction": Transaction(**dict(updated)).model_dump()}
+
+
+# --- Download receipt endpoint ---
+@app.get("/transactions/{transaction_id}/receipt")
+def get_receipt(transaction_id: int) -> FileResponse:
+    """Return the uploaded receipt file for a transaction."""
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT receipt_file_path, receipt_file_name
+            FROM transactions
+            WHERE id = ?;
+            """,
+            (transaction_id,),
+        ).fetchone()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    receipt_file_path = row["receipt_file_path"]
+    receipt_file_name = row["receipt_file_name"]
+
+    if not receipt_file_path or not receipt_file_name:
+        raise HTTPException(status_code=404, detail="Receipt not found for this transaction")
+
+    file_path = Path(receipt_file_path)
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Receipt file is missing")
+
+    return FileResponse(path=file_path, filename=receipt_file_name)
+
+
+# --- Preview receipt endpoint ---
+@app.get("/transactions/{transaction_id}/receipt/preview")
+def preview_receipt(transaction_id: int) -> FileResponse:
+    """Return the uploaded receipt file inline for browser preview."""
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT receipt_file_path, receipt_file_name
+            FROM transactions
+            WHERE id = ?;
+            """,
+            (transaction_id,),
+        ).fetchone()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    receipt_file_path = row["receipt_file_path"]
+    receipt_file_name = row["receipt_file_name"]
+
+    if not receipt_file_path or not receipt_file_name:
+        raise HTTPException(status_code=404, detail="Receipt not found for this transaction")
+
+    file_path = Path(receipt_file_path)
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Receipt file is missing")
+
+    return FileResponse(path=file_path)

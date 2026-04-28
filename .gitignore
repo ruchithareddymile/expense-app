@@ -48,6 +48,7 @@ backend/__pycache__/
 backend/*.db
 backend/*.sqlite
 backend/*.sqlite3
+backend/uploads/
 
 # Frontend
 frontend/node_modules/
