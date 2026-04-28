@@ -287,9 +287,9 @@ function App() {
 
   return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: 24 }}>
-      <h1 style={{ marginBottom: 8 }}>Expense Tracker</h1>
+      <h1 style={{ marginBottom: 8 }}>Where’d-it-go?</h1>
       <p style={{ marginTop: 0, opacity: 0.8 }}>
-        Track income and expenses
+         A Simple Income and Expense Tracker
       </p>
       <NavigationLinks
         goToSection={goToSection}
