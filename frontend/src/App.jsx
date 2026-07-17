@@ -3,7 +3,6 @@ import './App.css'
 import { CATEGORIES } from './constants'
 import CategoryBudgetsSection from './components/CategoryBudgetsSection'
 import MonthlyBudgetSection from './components/MonthlyBudgetSection'
-import NavigationLinks from './components/NavigationLinks'
 import SpendingVisualization from './components/SpendingVisualization'
 import SummarySection from './components/SummarySection'
 import TransactionForm from './components/TransactionForm'
@@ -176,6 +175,7 @@ function App() {
       await loadSummary(timeFilter)
       await loadBudgetStatus()
       await loadCategoryBudgets()
+      setActiveView('home')
 
       if (budgetAlert && budgetAlert.over_budget) {
         alert(
@@ -254,17 +254,6 @@ function App() {
     }
   }
 
-  function goToSection(sectionId) {
-    const viewBySection = {
-      'monthly-budget-section': 'budgets',
-      'category-budget-section': 'budgets',
-      'add-expense-section': 'add',
-      'transactions-section': 'transactions',
-    }
-
-    setActiveView(viewBySection[sectionId] || 'home')
-  }
-
   const savedCategoryBudgets = categoryBudgets.filter(
     (item) => item.monthly_limit !== null && item.monthly_limit !== undefined
   )
@@ -297,149 +286,152 @@ function App() {
       title: 'Transactions',
       subtitle: 'View and filter transactions',
       view: 'transactions',
+      className: 'dashboard-card-transactions',
     },
     {
       icon: '📊',
       title: 'Stats',
       subtitle: 'Spending visualization',
       view: 'visualization',
+      className: 'dashboard-card-stats',
     },
     {
       icon: '🎯',
       title: 'Budgets',
       subtitle: 'Monthly and category budgets',
       view: 'budgets',
+      className: 'dashboard-card-budgets',
     },
     {
       icon: '🧾',
       title: 'Add Transaction',
       subtitle: 'Add income or expense',
       view: 'add',
+      className: 'dashboard-card-add',
     },
   ]
 
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto', padding: 24 }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-        <div>
-          <h1 style={{ marginBottom: 8 }}>Where’d-it-go?</h1>
-          <p style={{ margin: 0, opacity: 0.8 }}>A Simple Income and Expense Tracker</p>
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="app-brand">
+          <h1 className="app-title">Where’d-it-go?</h1>
+          <p className="app-subtitle">A Simple Income and Expense Tracker</p>
         </div>
         {activeView !== 'home' ? (
-          <button type="button" onClick={() => setActiveView('home')}>
+          <button
+            type="button"
+            className="dashboard-return-button"
+            onClick={() => setActiveView('home')}
+          >
             ← Dashboard
           </button>
         ) : null}
       </header>
-      <NavigationLinks
-        goToSection={goToSection}
-        setActiveView={setActiveView}
-      />
 
-      {error ? (
-        <div style={{ marginTop: 12, padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
-          {error}
-        </div>
-      ) : null}
+      <main className="app-main">
+        {error ? <div className="error-message">{error}</div> : null}
 
-      {activeView === 'home' ? (
-        <>
-          <div style={{ marginTop: 32, marginBottom: 20 }}>
-            <h2 style={{ margin: 0, fontSize: 28 }}>Hello 👋</h2>
-            <p style={{ margin: '6px 0 0', opacity: 0.7 }}>{currentDate}</p>
+        {activeView === 'home' ? (
+          <div className="dashboard-view">
+            <div className="dashboard-greeting">
+              <h2>Hello 👋</h2>
+              <p className="dashboard-date">{currentDate}</p>
+            </div>
+
+            <SummarySection summary={summary} />
+
+            <div className="dashboard-grid">
+              {dashboardCards.map((card) => (
+                <button
+                  key={card.view}
+                  type="button"
+                  className={`dashboard-card ${card.className}`}
+                  onClick={() => setActiveView(card.view)}
+                >
+                  <span className="dashboard-card-icon">{card.icon}</span>
+                  <span className="dashboard-card-content">
+                    <span className="dashboard-card-title">{card.title}</span>
+                    <span className="dashboard-card-description">{card.subtitle}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-
-          <SummarySection summary={summary} />
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 18, marginTop: 24 }}>
-            {dashboardCards.map((card) => (
-              <button
-                key={card.view}
-                type="button"
-                onClick={() => setActiveView(card.view)}
-                style={{ minHeight: 170, padding: 24, textAlign: 'left', borderRadius: 18 }}
-              >
-                <span style={{ display: 'block', fontSize: 34, marginBottom: 18 }}>{card.icon}</span>
-                <span style={{ display: 'block', fontSize: 20, marginBottom: 8 }}>{card.title}</span>
-                <span style={{ display: 'block', fontSize: 14, opacity: 0.75 }}>{card.subtitle}</span>
-              </button>
-            ))}
+        ) : activeView === 'transactions' ? (
+          <div className="page-view">
+            <h2 className="page-header">Transactions</h2>
+            <TransactionsSection
+              items={items}
+              loading={loading}
+              loadBudgetStatus={loadBudgetStatus}
+              loadSummary={loadSummary}
+              loadTransactions={loadTransactions}
+              setTimeFilter={setTimeFilter}
+              timeFilter={timeFilter}
+            />
           </div>
-        </>
-      ) : activeView === 'transactions' ? (
-        <TransactionsSection
-          items={items}
-          loading={loading}
-          loadBudgetStatus={loadBudgetStatus}
-          loadSummary={loadSummary}
-          loadTransactions={loadTransactions}
-          setTimeFilter={setTimeFilter}
-          timeFilter={timeFilter}
-        />
-      ) : activeView === 'budgets' ? (
-        <>
-          <MonthlyBudgetSection
-            budgetStatus={budgetStatus}
-            currentMonthName={currentMonthName}
-            handleSaveBudget={handleSaveBudget}
-            monthlyLimit={monthlyLimit}
-            setMonthlyLimit={setMonthlyLimit}
-          />
-          <CategoryBudgetsSection
-            availableBudgetCategories={availableBudgetCategories}
-            handleDeleteCategoryBudget={handleDeleteCategoryBudget}
-            handleSaveCategoryBudget={handleSaveCategoryBudget}
-            newBudgetCategory={newBudgetCategory}
-            newBudgetLimit={newBudgetLimit}
-            savedCategoryBudgets={savedCategoryBudgets}
-            setNewBudgetCategory={setNewBudgetCategory}
-            setNewBudgetLimit={setNewBudgetLimit}
-            setShowAddCategoryBudget={setShowAddCategoryBudget}
-            showAddCategoryBudget={showAddCategoryBudget}
-          />
-        </>
-      ) : activeView === 'add' ? (
-        <TransactionForm
-          amount={amount}
-          category={category}
-          categories={CATEGORIES}
-          handleSubmit={handleSubmit}
-          isFormValid={isFormValid}
-          note={note}
-          receiptFile={receiptFile}
-          saving={saving}
-          setAmount={setAmount}
-          setCategory={setCategory}
-          setNote={setNote}
-          setReceiptFile={setReceiptFile}
-          setType={setType}
-          type={type}
-        />
-      ) : (
-        <SpendingVisualization
-          expenseChartData={expenseChartData}
-          setActiveView={setActiveView}
-          topChartCategory={topChartCategory}
-          totalChartAmount={totalChartAmount}
-        />
-      )}
+        ) : activeView === 'budgets' ? (
+          <div className="page-view">
+            <h2 className="page-header">Budgets</h2>
+            <MonthlyBudgetSection
+              budgetStatus={budgetStatus}
+              currentMonthName={currentMonthName}
+              handleSaveBudget={handleSaveBudget}
+              monthlyLimit={monthlyLimit}
+              setMonthlyLimit={setMonthlyLimit}
+            />
+            <CategoryBudgetsSection
+              availableBudgetCategories={availableBudgetCategories}
+              handleDeleteCategoryBudget={handleDeleteCategoryBudget}
+              handleSaveCategoryBudget={handleSaveCategoryBudget}
+              newBudgetCategory={newBudgetCategory}
+              newBudgetLimit={newBudgetLimit}
+              savedCategoryBudgets={savedCategoryBudgets}
+              setNewBudgetCategory={setNewBudgetCategory}
+              setNewBudgetLimit={setNewBudgetLimit}
+              setShowAddCategoryBudget={setShowAddCategoryBudget}
+              showAddCategoryBudget={showAddCategoryBudget}
+            />
+          </div>
+        ) : activeView === 'add' ? (
+          <div className="page-view">
+            <h2 className="page-header">Add Transaction</h2>
+            <TransactionForm
+              amount={amount}
+              category={category}
+              categories={CATEGORIES}
+              handleSubmit={handleSubmit}
+              isFormValid={isFormValid}
+              note={note}
+              receiptFile={receiptFile}
+              saving={saving}
+              setAmount={setAmount}
+              setCategory={setCategory}
+              setNote={setNote}
+              setReceiptFile={setReceiptFile}
+              setType={setType}
+              type={type}
+            />
+          </div>
+        ) : (
+          <div className="page-view">
+            <h2 className="page-header">Stats</h2>
+            <SpendingVisualization
+              expenseChartData={expenseChartData}
+              setActiveView={setActiveView}
+              topChartCategory={topChartCategory}
+              totalChartAmount={totalChartAmount}
+            />
+          </div>
+        )}
+      </main>
 
       <button
         type="button"
         aria-label="Add transaction"
+        className="floating-add-button"
         onClick={() => setActiveView('add')}
-        style={{
-          position: 'fixed',
-          right: 28,
-          bottom: 28,
-          width: 60,
-          height: 60,
-          padding: 0,
-          borderRadius: '50%',
-          fontSize: 32,
-          lineHeight: 1,
-          boxShadow: '0 12px 28px rgba(11, 18, 32, 0.28)',
-        }}
       >
         +
       </button>
