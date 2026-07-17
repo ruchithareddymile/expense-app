@@ -50,6 +50,12 @@ function App() {
   const [newBudgetLimit, setNewBudgetLimit] = useState('')
   const [activeView, setActiveView] = useState('home')
   const currentMonthName = new Date().toLocaleString('en-US', { month: 'long' })
+  const currentDate = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  })
 
   const isFormValid = useMemo(() => {
     const amt = Number(amount)
@@ -249,14 +255,14 @@ function App() {
   }
 
   function goToSection(sectionId) {
-    setActiveView('home')
+    const viewBySection = {
+      'monthly-budget-section': 'budgets',
+      'category-budget-section': 'budgets',
+      'add-expense-section': 'add',
+      'transactions-section': 'transactions',
+    }
 
-    requestAnimationFrame(() => {
-      const element = document.getElementById(sectionId)
-      if (element) {
-        element.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      }
-    })
+    setActiveView(viewBySection[sectionId] || 'home')
   }
 
   const savedCategoryBudgets = categoryBudgets.filter(
@@ -285,57 +291,49 @@ function App() {
   const totalChartAmount = expenseChartData.reduce((sum, item) => sum + item.value, 0)
   const topChartCategory = expenseChartData.length > 0 ? expenseChartData[0].name : '—'
 
+  const dashboardCards = [
+    {
+      icon: '📄',
+      title: 'Transactions',
+      subtitle: 'View and filter transactions',
+      view: 'transactions',
+    },
+    {
+      icon: '📊',
+      title: 'Stats',
+      subtitle: 'Spending visualization',
+      view: 'visualization',
+    },
+    {
+      icon: '🎯',
+      title: 'Budgets',
+      subtitle: 'Monthly and category budgets',
+      view: 'budgets',
+    },
+    {
+      icon: '🧾',
+      title: 'Add Transaction',
+      subtitle: 'Add income or expense',
+      view: 'add',
+    },
+  ]
+
   return (
-    <div style={{ maxWidth: 720, margin: '0 auto', padding: 24 }}>
-      <h1 style={{ marginBottom: 8 }}>Where’d-it-go?</h1>
-      <p style={{ marginTop: 0, opacity: 0.8 }}>
-         A Simple Income and Expense Tracker
-      </p>
+    <div style={{ maxWidth: 960, margin: '0 auto', padding: 24 }}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div>
+          <h1 style={{ marginBottom: 8 }}>Where’d-it-go?</h1>
+          <p style={{ margin: 0, opacity: 0.8 }}>A Simple Income and Expense Tracker</p>
+        </div>
+        {activeView !== 'home' ? (
+          <button type="button" onClick={() => setActiveView('home')}>
+            ← Dashboard
+          </button>
+        ) : null}
+      </header>
       <NavigationLinks
         goToSection={goToSection}
         setActiveView={setActiveView}
-      />
-      {activeView === 'home' ? (
-        <>
-
-      <SummarySection summary={summary} />
-
-      <MonthlyBudgetSection
-        budgetStatus={budgetStatus}
-        currentMonthName={currentMonthName}
-        handleSaveBudget={handleSaveBudget}
-        monthlyLimit={monthlyLimit}
-        setMonthlyLimit={setMonthlyLimit}
-      />
-
-      <CategoryBudgetsSection
-        availableBudgetCategories={availableBudgetCategories}
-        handleDeleteCategoryBudget={handleDeleteCategoryBudget}
-        handleSaveCategoryBudget={handleSaveCategoryBudget}
-        newBudgetCategory={newBudgetCategory}
-        newBudgetLimit={newBudgetLimit}
-        savedCategoryBudgets={savedCategoryBudgets}
-        setNewBudgetCategory={setNewBudgetCategory}
-        setNewBudgetLimit={setNewBudgetLimit}
-        setShowAddCategoryBudget={setShowAddCategoryBudget}
-        showAddCategoryBudget={showAddCategoryBudget}
-      />
-
-      <TransactionForm
-        amount={amount}
-        category={category}
-        categories={CATEGORIES}
-        handleSubmit={handleSubmit}
-        isFormValid={isFormValid}
-        note={note}
-        receiptFile={receiptFile}
-        saving={saving}
-        setAmount={setAmount}
-        setCategory={setCategory}
-        setNote={setNote}
-        setReceiptFile={setReceiptFile}
-        setType={setType}
-        type={type}
       />
 
       {error ? (
@@ -344,16 +342,79 @@ function App() {
         </div>
       ) : null}
 
-      <TransactionsSection
-        items={items}
-        loading={loading}
-        loadBudgetStatus={loadBudgetStatus}
-        loadSummary={loadSummary}
-        loadTransactions={loadTransactions}
-        setTimeFilter={setTimeFilter}
-        timeFilter={timeFilter}
-      />
+      {activeView === 'home' ? (
+        <>
+          <div style={{ marginTop: 32, marginBottom: 20 }}>
+            <h2 style={{ margin: 0, fontSize: 28 }}>Hello 👋</h2>
+            <p style={{ margin: '6px 0 0', opacity: 0.7 }}>{currentDate}</p>
+          </div>
+
+          <SummarySection summary={summary} />
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 18, marginTop: 24 }}>
+            {dashboardCards.map((card) => (
+              <button
+                key={card.view}
+                type="button"
+                onClick={() => setActiveView(card.view)}
+                style={{ minHeight: 170, padding: 24, textAlign: 'left', borderRadius: 18 }}
+              >
+                <span style={{ display: 'block', fontSize: 34, marginBottom: 18 }}>{card.icon}</span>
+                <span style={{ display: 'block', fontSize: 20, marginBottom: 8 }}>{card.title}</span>
+                <span style={{ display: 'block', fontSize: 14, opacity: 0.75 }}>{card.subtitle}</span>
+              </button>
+            ))}
+          </div>
         </>
+      ) : activeView === 'transactions' ? (
+        <TransactionsSection
+          items={items}
+          loading={loading}
+          loadBudgetStatus={loadBudgetStatus}
+          loadSummary={loadSummary}
+          loadTransactions={loadTransactions}
+          setTimeFilter={setTimeFilter}
+          timeFilter={timeFilter}
+        />
+      ) : activeView === 'budgets' ? (
+        <>
+          <MonthlyBudgetSection
+            budgetStatus={budgetStatus}
+            currentMonthName={currentMonthName}
+            handleSaveBudget={handleSaveBudget}
+            monthlyLimit={monthlyLimit}
+            setMonthlyLimit={setMonthlyLimit}
+          />
+          <CategoryBudgetsSection
+            availableBudgetCategories={availableBudgetCategories}
+            handleDeleteCategoryBudget={handleDeleteCategoryBudget}
+            handleSaveCategoryBudget={handleSaveCategoryBudget}
+            newBudgetCategory={newBudgetCategory}
+            newBudgetLimit={newBudgetLimit}
+            savedCategoryBudgets={savedCategoryBudgets}
+            setNewBudgetCategory={setNewBudgetCategory}
+            setNewBudgetLimit={setNewBudgetLimit}
+            setShowAddCategoryBudget={setShowAddCategoryBudget}
+            showAddCategoryBudget={showAddCategoryBudget}
+          />
+        </>
+      ) : activeView === 'add' ? (
+        <TransactionForm
+          amount={amount}
+          category={category}
+          categories={CATEGORIES}
+          handleSubmit={handleSubmit}
+          isFormValid={isFormValid}
+          note={note}
+          receiptFile={receiptFile}
+          saving={saving}
+          setAmount={setAmount}
+          setCategory={setCategory}
+          setNote={setNote}
+          setReceiptFile={setReceiptFile}
+          setType={setType}
+          type={type}
+        />
       ) : (
         <SpendingVisualization
           expenseChartData={expenseChartData}
@@ -362,6 +423,26 @@ function App() {
           totalChartAmount={totalChartAmount}
         />
       )}
+
+      <button
+        type="button"
+        aria-label="Add transaction"
+        onClick={() => setActiveView('add')}
+        style={{
+          position: 'fixed',
+          right: 28,
+          bottom: 28,
+          width: 60,
+          height: 60,
+          padding: 0,
+          borderRadius: '50%',
+          fontSize: 32,
+          lineHeight: 1,
+          boxShadow: '0 12px 28px rgba(11, 18, 32, 0.28)',
+        }}
+      >
+        +
+      </button>
     </div>
   )
 }
