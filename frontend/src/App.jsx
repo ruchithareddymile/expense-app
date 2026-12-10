@@ -293,6 +293,7 @@ function App() {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [slowLoad, setSlowLoad] = useState(false)
   const [error, setError] = useState('')
   const [summary, setSummary] = useState({ income_total: 0, expense_total: 0, balance: 0 })
   const [monthlyLimit, setMonthlyLimit] = useState('')
@@ -391,6 +392,17 @@ function App() {
       setLoading(false)
     }
   }
+
+  // Free hosting sleeps when idle. If loading takes more than 2.5 seconds,
+  // show a message so the page doesn't look broken.
+  useEffect(() => {
+    if (!loading) return
+    const timer = setTimeout(() => setSlowLoad(true), 2500)
+    return () => {
+      clearTimeout(timer)
+      setSlowLoad(false)
+    }
+  }, [loading])
 
   useEffect(() => {
     loadSummary(timeFilter)
@@ -566,6 +578,11 @@ function App() {
       <PrimaryNavigation activeView={activeView} onNavigate={navigateToView} />
 
       <main className="app-main">
+        {slowLoad ? (
+          <div className="server-banner">
+            Waking up the server. The free hosting sleeps when idle, so the first load can take up to a minute.
+          </div>
+        ) : null}
         {error ? <div className="error-message">{error}</div> : null}
 
         {activeView === 'home' ? (
