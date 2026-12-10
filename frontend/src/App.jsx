@@ -443,10 +443,13 @@ function App() {
       setCategory('Other')
       setNote('')
       setReceiptFile(null)
-      await loadTransactions(timeFilter)
-      await loadSummary(timeFilter)
-      await loadBudgetStatus()
-      await loadCategoryBudgets()
+      // Refresh everything at the same time instead of one after another
+      await Promise.all([
+        loadTransactions(timeFilter),
+        loadSummary(timeFilter),
+        loadBudgetStatus(),
+        loadCategoryBudgets(),
+      ])
       setActiveView(returnView || 'home')
       setReturnView(null)
 
