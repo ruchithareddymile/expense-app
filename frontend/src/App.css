@@ -1335,3 +1335,9 @@ h1 + p {
   border: 1px solid #fde68a;
   font-size: 14px;
 }
+
+/* Add Transaction form: make Type, Amount, Category and Note the same height */
+#add-expense-section input:not([type="file"]),
+#add-expense-section select {
+  height: 44px;
+}
