@@ -14,6 +14,11 @@ function TransactionForm({
   setType,
   type,
 }) {
+  const typedCategory = category.trim()
+  const isNewCategory =
+    typedCategory.length > 0 &&
+    !categories.some((c) => c.toLowerCase() === typedCategory.toLowerCase())
+
   return (
     <div
       id="add-expense-section"
@@ -47,13 +52,24 @@ function TransactionForm({
 
         <label style={{ display: 'grid', gap: 6 }}>
           Category
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <input
+            list="category-options"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            placeholder="Pick one or type a new one"
+            maxLength={20}
+            autoComplete="off"
+          />
+          <datalist id="category-options">
             {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
+              <option key={c} value={c} />
             ))}
-          </select>
+          </datalist>
+          {isNewCategory ? (
+            <span style={{ fontSize: 12, opacity: 0.7, fontWeight: 400 }}>
+              “{typedCategory}” will be added as a new category.
+            </span>
+          ) : null}
         </label>
 
         <label style={{ display: 'grid', gap: 6 }}>
