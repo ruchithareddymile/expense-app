@@ -285,7 +285,7 @@ function RecentTransactions({ items, onViewAll }) {
 function App() {
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
-  const [category, setCategory] = useState('Other')
+  const [category, setCategory] = useState('')
   const [note, setNote] = useState('')
   const [receiptFile, setReceiptFile] = useState(null)
   const [timeFilter, setTimeFilter] = useState('all_time')
@@ -423,9 +423,16 @@ function App() {
     setError('')
 
     try {
+      // If the typed category matches an existing one (ignoring case), reuse it
+      // so "food" and "Food" don't become two categories.
+      const typedCategory = category.trim()
+      const matchedCategory =
+        allCategories.find((c) => c.toLowerCase() === typedCategory.toLowerCase()) ||
+        typedCategory
+
       const payload = {
         amount: Number(amount),
-        category: category.trim(),
+        category: matchedCategory,
         type,
         note: note.trim() ? note.trim() : null,
       }
@@ -440,7 +447,7 @@ function App() {
 
       // Clear the form and refresh the list from the database
       setAmount('')
-      setCategory('Other')
+      setCategory('')
       setNote('')
       setReceiptFile(null)
       // Refresh everything at the same time instead of one after another
@@ -552,6 +559,22 @@ function App() {
       !savedCategoryBudgets.some((item) => item.category === categoryName)
   )
 
+  // Default categories plus any custom ones already used in transactions
+  const allCategories = useMemo(() => {
+    const extra = []
+    items.forEach((item) => {
+      const name = (item.category || '').trim()
+      if (
+        name &&
+        !CATEGORIES.some((c) => c.toLowerCase() === name.toLowerCase()) &&
+        !extra.some((c) => c.toLowerCase() === name.toLowerCase())
+      ) {
+        extra.push(name)
+      }
+    })
+    return [...CATEGORIES, ...extra.sort()]
+  }, [items])
+
   const expenseChartData = useMemo(() => {
     const totals = {}
 
@@ -643,7 +666,7 @@ function App() {
             <TransactionForm
               amount={amount}
               category={category}
-              categories={CATEGORIES}
+              categories={allCategories}
               handleSubmit={handleSubmit}
               isFormValid={isFormValid}
               note={note}
