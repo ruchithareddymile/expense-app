@@ -282,17 +282,27 @@ function RecentTransactions({ items, onViewAll }) {
 }
 
 
+// Today's date as YYYY-MM-DD in the user's own timezone
+function todayString() {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
+
 function App() {
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
-  const [category, setCategory] = useState('Other')
+  const [category, setCategory] = useState('')
   const [note, setNote] = useState('')
+  const [date, setDate] = useState(todayString())
   const [receiptFile, setReceiptFile] = useState(null)
   const [timeFilter, setTimeFilter] = useState('all_time')
 
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [slowLoad, setSlowLoad] = useState(false)
   const [error, setError] = useState('')
   const [summary, setSummary] = useState({ income_total: 0, expense_total: 0, balance: 0 })
   const [monthlyLimit, setMonthlyLimit] = useState('')
@@ -392,6 +402,17 @@ function App() {
     }
   }
 
+  // Free hosting sleeps when idle. If loading takes more than 2.5 seconds,
+  // show a message so the page doesn't look broken.
+  useEffect(() => {
+    if (!loading) return
+    const timer = setTimeout(() => setSlowLoad(true), 2500)
+    return () => {
+      clearTimeout(timer)
+      setSlowLoad(false)
+    }
+  }, [loading])
+
   useEffect(() => {
     loadSummary(timeFilter)
     loadTransactions(timeFilter)
@@ -411,11 +432,20 @@ function App() {
     setError('')
 
     try {
+      // If the typed category matches an existing one (ignoring case), reuse it
+      // so "food" and "Food" don't become two categories.
+      const typedCategory = category.trim()
+      const matchedCategory =
+        allCategories.find((c) => c.toLowerCase() === typedCategory.toLowerCase()) ||
+        typedCategory
+
       const payload = {
         amount: Number(amount),
-        category: category.trim(),
+        category: matchedCategory,
         type,
         note: note.trim() ? note.trim() : null,
+        // Only send the date when it is an earlier day. Today keeps the real time.
+        ...(date && date < todayString() ? { date } : {}),
       }
 
       const data = await createTransaction(payload)
@@ -428,13 +458,17 @@ function App() {
 
       // Clear the form and refresh the list from the database
       setAmount('')
-      setCategory('Other')
+      setCategory('')
       setNote('')
+      setDate(todayString())
       setReceiptFile(null)
-      await loadTransactions(timeFilter)
-      await loadSummary(timeFilter)
-      await loadBudgetStatus()
-      await loadCategoryBudgets()
+      // Refresh everything at the same time instead of one after another
+      await Promise.all([
+        loadTransactions(timeFilter),
+        loadSummary(timeFilter),
+        loadBudgetStatus(),
+        loadCategoryBudgets(),
+      ])
       setActiveView(returnView || 'home')
       setReturnView(null)
 
@@ -537,6 +571,22 @@ function App() {
       !savedCategoryBudgets.some((item) => item.category === categoryName)
   )
 
+  // Default categories plus any custom ones already used in transactions
+  const allCategories = useMemo(() => {
+    const extra = []
+    items.forEach((item) => {
+      const name = (item.category || '').trim()
+      if (
+        name &&
+        !CATEGORIES.some((c) => c.toLowerCase() === name.toLowerCase()) &&
+        !extra.some((c) => c.toLowerCase() === name.toLowerCase())
+      ) {
+        extra.push(name)
+      }
+    })
+    return [...CATEGORIES, ...extra.sort()]
+  }, [items])
+
   const expenseChartData = useMemo(() => {
     const totals = {}
 
@@ -566,6 +616,11 @@ function App() {
       <PrimaryNavigation activeView={activeView} onNavigate={navigateToView} />
 
       <main className="app-main">
+        {slowLoad ? (
+          <div className="server-banner">
+            Waking up the server. The free hosting sleeps when idle, so the first load can take up to a minute.
+          </div>
+        ) : null}
         {error ? <div className="error-message">{error}</div> : null}
 
         {activeView === 'home' ? (
@@ -623,14 +678,16 @@ function App() {
             <TransactionForm
               amount={amount}
               category={category}
-              categories={CATEGORIES}
+              categories={allCategories}
               handleSubmit={handleSubmit}
               isFormValid={isFormValid}
+              date={date}
               note={note}
               receiptFile={receiptFile}
               saving={saving}
               setAmount={setAmount}
               setCategory={setCategory}
+              setDate={setDate}
               setNote={setNote}
               setReceiptFile={setReceiptFile}
               setType={setType}

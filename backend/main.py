@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import shutil
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 from uuid import uuid4
@@ -30,14 +30,19 @@ def get_receipts_dir() -> Path:
     return base
 
 
-class TransactionCreate(BaseModel):
+class TransactionBase(BaseModel):
     amount: float = Field(..., gt=0)
     category: str = Field(..., min_length=1, max_length=50)
     type: str = Field(..., pattern="^(income|expense)$")
     note: Optional[str] = Field(default=None, max_length=200)
 
 
-class Transaction(TransactionCreate):
+class TransactionCreate(TransactionBase):
+    # Optional day for the transaction, as YYYY-MM-DD. Left out means "now".
+    date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+class Transaction(TransactionBase):
     id: int
     created_at: str
     receipt_file_name: Optional[str] = None
@@ -560,7 +565,26 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
 @app.post("/transactions", status_code=201)
 def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
     """Create a transaction row and return the saved record."""
-    created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now_dt = datetime.now(timezone.utc)
+    created_at = now_dt.isoformat(timespec="seconds")
+
+    if payload.date:
+        try:
+            chosen_day = datetime.strptime(payload.date, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid date")
+
+        # Allow one day ahead so a US evening (already tomorrow in UTC) still works
+        if chosen_day > now_dt.date() + timedelta(days=1):
+            raise HTTPException(status_code=400, detail="Date cannot be in the future")
+
+        # Today keeps the real time. Earlier days are stored at noon UTC so they
+        # stay on the chosen day.
+        if chosen_day < now_dt.date():
+            created_at = datetime(
+                chosen_day.year, chosen_day.month, chosen_day.day, 12, 0, 0,
+                tzinfo=timezone.utc,
+            ).isoformat(timespec="seconds")
 
     try:
         with get_conn() as conn:

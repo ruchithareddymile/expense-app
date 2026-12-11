@@ -4,16 +4,23 @@ function TransactionForm({
   categories,
   handleSubmit,
   isFormValid,
+  date,
   note,
   receiptFile,
   saving,
   setAmount,
   setCategory,
+  setDate,
   setNote,
   setReceiptFile,
   setType,
   type,
 }) {
+  const typedCategory = category.trim()
+  const isNewCategory =
+    typedCategory.length > 0 &&
+    !categories.some((c) => c.toLowerCase() === typedCategory.toLowerCase())
+
   return (
     <div
       id="add-expense-section"
@@ -24,7 +31,7 @@ function TransactionForm({
         padding: 12,
       }}
     >
-      <h2 style={{ margin: 0, fontSize: 18 }}>Add Expense</h2>
+      <h2 style={{ margin: 0, fontSize: 18 }}>Transaction details</h2>
 
       <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12, marginTop: 12 }}>
         <label style={{ display: 'grid', gap: 6 }}>
@@ -47,13 +54,34 @@ function TransactionForm({
 
         <label style={{ display: 'grid', gap: 6 }}>
           Category
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <input
+            list="category-options"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            placeholder="Pick one or type a new one"
+            maxLength={20}
+            autoComplete="off"
+          />
+          <datalist id="category-options">
             {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
+              <option key={c} value={c} />
             ))}
-          </select>
+          </datalist>
+          {isNewCategory ? (
+            <span style={{ fontSize: 12, opacity: 0.7, fontWeight: 400 }}>
+              “{typedCategory}” will be added as a new category.
+            </span>
+          ) : null}
+        </label>
+
+        <label style={{ display: 'grid', gap: 6 }}>
+          Date
+          <input
+            type="date"
+            value={date}
+            max={new Date().toLocaleDateString('en-CA')}
+            onChange={(e) => setDate(e.target.value)}
+          />
         </label>
 
         <label style={{ display: 'grid', gap: 6 }}>
