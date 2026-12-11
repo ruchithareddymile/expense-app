@@ -282,11 +282,20 @@ function RecentTransactions({ items, onViewAll }) {
 }
 
 
+// Today's date as YYYY-MM-DD in the user's own timezone
+function todayString() {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
+
 function App() {
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
   const [note, setNote] = useState('')
+  const [date, setDate] = useState(todayString())
   const [receiptFile, setReceiptFile] = useState(null)
   const [timeFilter, setTimeFilter] = useState('all_time')
 
@@ -435,6 +444,8 @@ function App() {
         category: matchedCategory,
         type,
         note: note.trim() ? note.trim() : null,
+        // Only send the date when it is an earlier day. Today keeps the real time.
+        ...(date && date < todayString() ? { date } : {}),
       }
 
       const data = await createTransaction(payload)
@@ -449,6 +460,7 @@ function App() {
       setAmount('')
       setCategory('')
       setNote('')
+      setDate(todayString())
       setReceiptFile(null)
       // Refresh everything at the same time instead of one after another
       await Promise.all([
@@ -669,11 +681,13 @@ function App() {
               categories={allCategories}
               handleSubmit={handleSubmit}
               isFormValid={isFormValid}
+              date={date}
               note={note}
               receiptFile={receiptFile}
               saving={saving}
               setAmount={setAmount}
               setCategory={setCategory}
+              setDate={setDate}
               setNote={setNote}
               setReceiptFile={setReceiptFile}
               setType={setType}

@@ -4,11 +4,13 @@ function TransactionForm({
   categories,
   handleSubmit,
   isFormValid,
+  date,
   note,
   receiptFile,
   saving,
   setAmount,
   setCategory,
+  setDate,
   setNote,
   setReceiptFile,
   setType,
@@ -70,6 +72,16 @@ function TransactionForm({
               “{typedCategory}” will be added as a new category.
             </span>
           ) : null}
+        </label>
+
+        <label style={{ display: 'grid', gap: 6 }}>
+          Date
+          <input
+            type="date"
+            value={date}
+            max={new Date().toLocaleDateString('en-CA')}
+            onChange={(e) => setDate(e.target.value)}
+          />
         </label>
 
         <label style={{ display: 'grid', gap: 6 }}>
