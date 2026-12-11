@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -12,15 +11,25 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    Float,
+    Integer,
+    MetaData,
+    Table,
+    Text,
+    text,
+)
+from sqlalchemy.exc import SQLAlchemyError
+
+from database import make_engine
 
 app = FastAPI()
 
-# SQLite file stored next to this file (tests can override via EXPENSE_DB_PATH)
-def get_db_path() -> Path:
-    env_path = os.getenv("EXPENSE_DB_PATH")
-    if env_path:
-        return Path(env_path)
-    return Path(__file__).parent / "expenses.db"
+# One engine for the whole app. It uses Postgres (Neon) when DATABASE_URL is set,
+# and a local SQLite file otherwise. See database.py.
+engine = make_engine()
 
 
 # --- Receipts directory helper ---
@@ -79,52 +88,59 @@ app.add_middleware(
 )
 
 
+# The three tables, described once so SQLAlchemy can create them on SQLite
+# and on Postgres.
+metadata = MetaData()
+
+transactions_table = Table(
+    "transactions",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("amount", Float, nullable=False),
+    Column("category", Text, nullable=False),
+    Column(
+        "type",
+        Text,
+        CheckConstraint("type IN ('income', 'expense')"),
+        nullable=False,
+    ),
+    Column("note", Text),
+    Column("created_at", Text, nullable=False),
+    Column("receipt_file_name", Text),
+    Column("receipt_file_path", Text),
+    Column("receipt_uploaded_at", Text),
+)
+
+budget_table = Table(
+    "budget",
+    metadata,
+    Column("id", Integer, CheckConstraint("id = 1"), primary_key=True),
+    Column(
+        "monthly_limit",
+        Float,
+        CheckConstraint("monthly_limit > 0"),
+        nullable=False,
+    ),
+    Column("updated_at", Text, nullable=False),
+)
+
+category_budgets_table = Table(
+    "category_budgets",
+    metadata,
+    Column("category", Text, primary_key=True),
+    Column(
+        "monthly_limit",
+        Float,
+        CheckConstraint("monthly_limit > 0"),
+        nullable=False,
+    ),
+    Column("updated_at", Text, nullable=False),
+)
+
+
 def init_db() -> None:
-    db_path = get_db_path()
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-
-    with sqlite3.connect(db_path) as conn:
-        conn.execute("PRAGMA foreign_keys = ON;")
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS transactions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                amount REAL NOT NULL,
-                category TEXT NOT NULL,
-                type TEXT NOT NULL CHECK (type IN ('income', 'expense')),
-                note TEXT,
-                created_at TEXT NOT NULL,
-                receipt_file_name TEXT,
-                receipt_file_path TEXT,
-                receipt_uploaded_at TEXT
-            );
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS budget (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                monthly_limit REAL NOT NULL CHECK (monthly_limit > 0),
-                updated_at TEXT NOT NULL
-            );
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS category_budgets (
-                category TEXT PRIMARY KEY,
-                monthly_limit REAL NOT NULL CHECK (monthly_limit > 0),
-                updated_at TEXT NOT NULL
-            );
-            """
-        )
-        conn.commit()
-
-
-def get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(get_db_path())
-    conn.row_factory = sqlite3.Row
-    return conn
+    """Create the tables if they do not exist yet."""
+    metadata.create_all(engine)
 
 
 ALLOWED_TIME_FILTERS = {
@@ -195,31 +211,31 @@ def get_time_filter_start(time_filter: str) -> Optional[str]:
 def get_summary_totals_by_filter(time_filter: str = "all_time") -> dict[str, float]:
     start_iso = get_time_filter_start(time_filter)
 
-    with get_conn() as conn:
+    with engine.begin() as conn:
         if start_iso is None:
             income_row = conn.execute(
-                "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'income';"
-            ).fetchone()
+                text("SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'income';"),
+            ).mappings().fetchone()
             expense_row = conn.execute(
-                "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'expense';"
-            ).fetchone()
+                text("SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'expense';"),
+            ).mappings().fetchone()
         else:
             income_row = conn.execute(
-                """
+                text("""
                 SELECT COALESCE(SUM(amount), 0) AS total
                 FROM transactions
-                WHERE type = 'income' AND created_at >= ?;
-                """,
-                (start_iso,),
-            ).fetchone()
+                WHERE type = 'income' AND created_at >= :created_at_start;
+                """),
+                {"created_at_start": start_iso},
+            ).mappings().fetchone()
             expense_row = conn.execute(
-                """
+                text("""
                 SELECT COALESCE(SUM(amount), 0) AS total
                 FROM transactions
-                WHERE type = 'expense' AND created_at >= ?;
-                """,
-                (start_iso,),
-            ).fetchone()
+                WHERE type = 'expense' AND created_at >= :created_at_start;
+                """),
+                {"created_at_start": start_iso},
+            ).mappings().fetchone()
 
     income_total = float(income_row["total"] if income_row else 0)
     expense_total = float(expense_row["total"] if expense_row else 0)
@@ -257,17 +273,20 @@ def get_month_bounds_utc(now: Optional[datetime] = None) -> tuple[str, str]:
 
 def get_monthly_spent(month_start_iso: str, next_month_start_iso: str) -> float:
     """Sum expense amounts within [month_start, next_month_start) using created_at (UTC ISO)."""
-    with get_conn() as conn:
+    with engine.begin() as conn:
         row = conn.execute(
-            """
+            text("""
             SELECT COALESCE(SUM(amount), 0) AS total
             FROM transactions
             WHERE type = 'expense'
-              AND created_at >= ?
-              AND created_at < ?;
-            """,
-            (month_start_iso, next_month_start_iso),
-        ).fetchone()
+              AND created_at >= :created_at_start
+              AND created_at < :created_at_end;
+            """),
+            {
+                "created_at_start": month_start_iso,
+                "created_at_end": next_month_start_iso,
+            },
+        ).mappings().fetchone()
 
     return float(row["total"] if row else 0)
 
@@ -276,27 +295,30 @@ def get_category_budget_statuses() -> list[dict[str, Any]]:
     """Return predefined categories with saved budget and current month spending."""
     month_start_iso, next_month_start_iso = get_month_bounds_utc()
 
-    with get_conn() as conn:
+    with engine.begin() as conn:
         budget_rows = conn.execute(
-            """
+            text("""
             SELECT category, monthly_limit
             FROM category_budgets
             ORDER BY category ASC;
-            """
-        ).fetchall()
+            """),
+        ).mappings().fetchall()
 
         spent_rows = conn.execute(
-            """
+            text("""
             SELECT category, COALESCE(SUM(amount), 0) AS spent_this_month
             FROM transactions
             WHERE type = 'expense'
-              AND created_at >= ?
-              AND created_at < ?
+              AND created_at >= :created_at_start
+              AND created_at < :created_at_end
             GROUP BY category
             ORDER BY category ASC;
-            """,
-            (month_start_iso, next_month_start_iso),
-        ).fetchall()
+            """),
+            {
+                "created_at_start": month_start_iso,
+                "created_at_end": next_month_start_iso,
+            },
+        ).mappings().fetchall()
 
     saved_budgets = {row["category"]: float(row["monthly_limit"]) for row in budget_rows}
     current_spend = {row["category"]: float(row["spent_this_month"]) for row in spent_rows}
@@ -329,30 +351,34 @@ def get_category_budget_alert(category: str) -> Optional[dict[str, Any]]:
 
     month_start_iso, next_month_start_iso = get_month_bounds_utc()
 
-    with get_conn() as conn:
+    with engine.begin() as conn:
         budget_row = conn.execute(
-            """
+            text("""
             SELECT monthly_limit
             FROM category_budgets
-            WHERE category = ?;
-            """,
-            (category,),
-        ).fetchone()
+            WHERE category = :category;
+            """),
+            {"category": category},
+        ).mappings().fetchone()
 
         if budget_row is None:
             return None
 
         spent_row = conn.execute(
-            """
+            text("""
             SELECT COALESCE(SUM(amount), 0) AS spent_this_month
             FROM transactions
             WHERE type = 'expense'
-              AND category = ?
-              AND created_at >= ?
-              AND created_at < ?;
-            """,
-            (category, month_start_iso, next_month_start_iso),
-        ).fetchone()
+              AND category = :category
+              AND created_at >= :created_at_start
+              AND created_at < :created_at_end;
+            """),
+            {
+                "category": category,
+                "created_at_start": month_start_iso,
+                "created_at_end": next_month_start_iso,
+            },
+        ).mappings().fetchone()
 
     monthly_limit = float(budget_row["monthly_limit"])
     spent_this_month = float(spent_row["spent_this_month"] if spent_row else 0)
@@ -390,10 +416,10 @@ def get_summary(time_filter: str = "all_time") -> dict[str, float]:
 @app.get("/budget")
 def get_budget() -> dict[str, Optional[float]]:
     """Return the saved global monthly budget, or None if not set."""
-    with get_conn() as conn:
+    with engine.begin() as conn:
         row = conn.execute(
-            "SELECT monthly_limit FROM budget WHERE id = 1;"
-        ).fetchone()
+            text("SELECT monthly_limit FROM budget WHERE id = 1;"),
+        ).mappings().fetchone()
 
     if row is None:
         return {"monthly_limit": None}
@@ -407,22 +433,24 @@ def set_budget(payload: BudgetSet) -> dict[str, float]:
     updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     try:
-        with get_conn() as conn:
+        with engine.begin() as conn:
             conn.execute(
-                """
+                text("""
                 INSERT INTO budget (id, monthly_limit, updated_at)
-                VALUES (1, ?, ?)
+                VALUES (1, :monthly_limit, :updated_at)
                 ON CONFLICT(id) DO UPDATE SET
                     monthly_limit = excluded.monthly_limit,
                     updated_at = excluded.updated_at;
-                """,
-                (float(payload.monthly_limit), updated_at),
+                """),
+                {
+                    "monthly_limit": float(payload.monthly_limit),
+                    "updated_at": updated_at,
+                },
             )
-            conn.commit()
 
         return {"monthly_limit": float(payload.monthly_limit)}
 
-    except sqlite3.Error as e:
+    except SQLAlchemyError as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
 
@@ -434,10 +462,10 @@ def get_budget_status() -> dict[str, Optional[float] | Optional[bool]]:
     month_start_iso, next_month_start_iso = get_month_bounds_utc()
     spent_this_month = get_monthly_spent(month_start_iso, next_month_start_iso)
 
-    with get_conn() as conn:
+    with engine.begin() as conn:
         row = conn.execute(
-            "SELECT monthly_limit FROM budget WHERE id = 1;"
-        ).fetchone()
+            text("SELECT monthly_limit FROM budget WHERE id = 1;"),
+        ).mappings().fetchone()
 
     if row is None:
         return {
@@ -477,25 +505,28 @@ def set_category_budget(payload: CategoryBudgetSet) -> dict[str, Any]:
     updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     try:
-        with get_conn() as conn:
+        with engine.begin() as conn:
             conn.execute(
-                """
+                text("""
                 INSERT INTO category_budgets (category, monthly_limit, updated_at)
-                VALUES (?, ?, ?)
+                VALUES (:category, :monthly_limit, :updated_at)
                 ON CONFLICT(category) DO UPDATE SET
                     monthly_limit = excluded.monthly_limit,
                     updated_at = excluded.updated_at;
-                """,
-                (category, float(payload.monthly_limit), updated_at),
+                """),
+                {
+                    "category": category,
+                    "monthly_limit": float(payload.monthly_limit),
+                    "updated_at": updated_at,
+                },
             )
-            conn.commit()
 
         return {
             "category": category,
             "monthly_limit": float(payload.monthly_limit),
         }
 
-    except sqlite3.Error as e:
+    except SQLAlchemyError as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
 
@@ -509,24 +540,23 @@ def delete_category_budget(category_name: str) -> dict[str, str]:
         raise HTTPException(status_code=400, detail="Invalid category")
 
     try:
-        with get_conn() as conn:
+        with engine.begin() as conn:
             row = conn.execute(
-                "SELECT category FROM category_budgets WHERE category = ?;",
-                (category,),
-            ).fetchone()
+                text("SELECT category FROM category_budgets WHERE category = :category;"),
+                {"category": category},
+            ).mappings().fetchone()
 
             if row is None:
                 raise HTTPException(status_code=404, detail="Category budget not found")
 
             conn.execute(
-                "DELETE FROM category_budgets WHERE category = ?;",
-                (category,),
+                text("DELETE FROM category_budgets WHERE category = :category;"),
+                {"category": category},
             )
-            conn.commit()
 
         return {"message": "Category budget deleted"}
 
-    except sqlite3.Error as e:
+    except SQLAlchemyError as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
 
@@ -535,27 +565,27 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
     """Return saved transactions for the selected time filter (latest first)."""
     start_iso = get_time_filter_start(time_filter)
 
-    with get_conn() as conn:
+    with engine.begin() as conn:
         if start_iso is None:
             rows = conn.execute(
-                """
+                text("""
                 SELECT id, amount, category, type, note, created_at,
                        receipt_file_name, receipt_file_path, receipt_uploaded_at
                 FROM transactions
-                ORDER BY datetime(created_at) DESC, id DESC;
-                """
-            ).fetchall()
+                ORDER BY created_at DESC, id DESC;
+                """),
+            ).mappings().fetchall()
         else:
             rows = conn.execute(
-                """
+                text("""
                 SELECT id, amount, category, type, note, created_at,
                        receipt_file_name, receipt_file_path, receipt_uploaded_at
                 FROM transactions
-                WHERE created_at >= ?
-                ORDER BY datetime(created_at) DESC, id DESC;
-                """,
-                (start_iso,),
-            ).fetchall()
+                WHERE created_at >= :created_at_start
+                ORDER BY created_at DESC, id DESC;
+                """),
+                {"created_at_start": start_iso},
+            ).mappings().fetchall()
 
     items = [dict(r) for r in rows]
     return {"count": len(items), "items": items}
@@ -587,32 +617,32 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
             ).isoformat(timespec="seconds")
 
     try:
-        with get_conn() as conn:
-            cur = conn.execute(
-                """
+        with engine.begin() as conn:
+            result = conn.execute(
+                text("""
                 INSERT INTO transactions (amount, category, type, note, created_at)
-                VALUES (?, ?, ?, ?, ?);
-                """,
-                (
-                    float(payload.amount),
-                    payload.category.strip(),
-                    payload.type,
-                    payload.note.strip() if payload.note else None,
-                    created_at,
-                ),
+                VALUES (:amount, :category, :type, :note, :created_at)
+                RETURNING id;
+                """),
+                {
+                    "amount": float(payload.amount),
+                    "category": payload.category.strip(),
+                    "type": payload.type,
+                    "note": payload.note.strip() if payload.note else None,
+                    "created_at": created_at,
+                },
             )
-            new_id = int(cur.lastrowid)
-            conn.commit()
+            new_id = int(result.scalar_one())
 
             row = conn.execute(
-                """
+                text("""
                 SELECT id, amount, category, type, note, created_at,
                        receipt_file_name, receipt_file_path, receipt_uploaded_at
                 FROM transactions
-                WHERE id = ?;
-                """,
-                (new_id,),
-            ).fetchone()
+                WHERE id = :id;
+                """),
+                {"id": new_id},
+            ).mappings().fetchone()
 
         if row is None:
             raise HTTPException(status_code=500, detail="Failed to read saved transaction")
@@ -628,7 +658,7 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
             "budget_alert": budget_alert,
         }
 
-    except sqlite3.Error as e:
+    except SQLAlchemyError as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
 
@@ -636,11 +666,11 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
 @app.post("/transactions/{transaction_id}/receipt", status_code=201)
 def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[str, Any]:
     """Upload a receipt file for an existing transaction and link it."""
-    with get_conn() as conn:
+    with engine.begin() as conn:
         row = conn.execute(
-            "SELECT id FROM transactions WHERE id = ?;",
-            (transaction_id,),
-        ).fetchone()
+            text("SELECT id FROM transactions WHERE id = :id;"),
+            {"id": transaction_id},
+        ).mappings().fetchone()
 
     if row is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
@@ -660,30 +690,34 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
     uploaded_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     try:
-        with get_conn() as conn:
+        with engine.begin() as conn:
             conn.execute(
-                """
+                text("""
                 UPDATE transactions
-                SET receipt_file_name = ?,
-                    receipt_file_path = ?,
-                    receipt_uploaded_at = ?
-                WHERE id = ?;
-                """,
-                (unique_name, str(file_path), uploaded_at, transaction_id),
+                SET receipt_file_name = :receipt_file_name,
+                    receipt_file_path = :receipt_file_path,
+                    receipt_uploaded_at = :receipt_uploaded_at
+                WHERE id = :id;
+                """),
+                {
+                    "receipt_file_name": unique_name,
+                    "receipt_file_path": str(file_path),
+                    "receipt_uploaded_at": uploaded_at,
+                    "id": transaction_id,
+                },
             )
-            conn.commit()
 
             updated = conn.execute(
-                """
+                text("""
                 SELECT id, amount, category, type, note, created_at,
                        receipt_file_name, receipt_file_path, receipt_uploaded_at
                 FROM transactions
-                WHERE id = ?;
-                """,
-                (transaction_id,),
-            ).fetchone()
+                WHERE id = :id;
+                """),
+                {"id": transaction_id},
+            ).mappings().fetchone()
 
-    except sqlite3.Error as e:
+    except SQLAlchemyError as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
     if updated is None:
@@ -696,15 +730,15 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
 @app.get("/transactions/{transaction_id}/receipt")
 def get_receipt(transaction_id: int) -> FileResponse:
     """Return the uploaded receipt file for a transaction."""
-    with get_conn() as conn:
+    with engine.begin() as conn:
         row = conn.execute(
-            """
+            text("""
             SELECT receipt_file_path, receipt_file_name
             FROM transactions
-            WHERE id = ?;
-            """,
-            (transaction_id,),
-        ).fetchone()
+            WHERE id = :id;
+            """),
+            {"id": transaction_id},
+        ).mappings().fetchone()
 
     if row is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
@@ -726,15 +760,15 @@ def get_receipt(transaction_id: int) -> FileResponse:
 @app.get("/transactions/{transaction_id}/receipt/preview")
 def preview_receipt(transaction_id: int) -> FileResponse:
     """Return the uploaded receipt file inline for browser preview."""
-    with get_conn() as conn:
+    with engine.begin() as conn:
         row = conn.execute(
-            """
+            text("""
             SELECT receipt_file_path, receipt_file_name
             FROM transactions
-            WHERE id = ?;
-            """,
-            (transaction_id,),
-        ).fetchone()
+            WHERE id = :id;
+            """),
+            {"id": transaction_id},
+        ).mappings().fetchone()
 
     if row is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
