@@ -29,7 +29,7 @@ function TransactionForm({
         padding: 12,
       }}
     >
-      <h2 style={{ margin: 0, fontSize: 18 }}>Add Expense</h2>
+      <h2 style={{ margin: 0, fontSize: 18 }}>Transaction details</h2>
 
       <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12, marginTop: 12 }}>
         <label style={{ display: 'grid', gap: 6 }}>
