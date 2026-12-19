@@ -1341,3 +1341,38 @@ h1 + p {
 #add-expense-section select {
   height: 44px;
 }
+
+.transaction-side {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.transaction-delete-button {
+  border: 1px solid #efd9d8;
+  border-radius: 999px;
+  padding: 4px 9px;
+  background: #fdf5f4;
+  color: #a4504d;
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.transaction-delete-button:hover {
+  border-color: #e3bdbb;
+  background: #faeceb;
+}
+
+.transaction-delete-button:focus-visible {
+  outline: 3px solid rgba(183, 94, 91, 0.2);
+  outline-offset: 2px;
+}
+
+.transaction-delete-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

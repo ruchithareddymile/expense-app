@@ -6,6 +6,7 @@ function TransactionsSection({
   loadBudgetStatus,
   loadSummary,
   loadTransactions,
+  onDeleteTransaction,
   setTimeFilter,
   timeFilter,
 }) {
@@ -41,7 +42,11 @@ function TransactionsSection({
         </button>
       </div>
 
-      <TransactionList items={items} loading={loading} />
+      <TransactionList
+        items={items}
+        loading={loading}
+        onDeleteTransaction={onDeleteTransaction}
+      />
     </div>
   )
 }
