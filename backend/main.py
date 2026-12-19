@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import mimetypes
 import os
+from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -10,6 +11,8 @@ from typing import Any, Optional
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
+from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
 from pydantic import BaseModel, Field
 from sqlalchemy import (
     CheckConstraint,
@@ -27,6 +30,9 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from database import make_engine
 
+# lets Pillow open iPhone HEIC photos
+register_heif_opener()
+
 app = FastAPI()
 
 # One engine for the whole app. It uses Postgres (Neon) when DATABASE_URL is set,
@@ -35,8 +41,43 @@ engine = make_engine()
 
 
 # Receipts are saved inside the database, so they survive Render restarts.
-# The limit keeps the free Neon storage from filling up.
+# Photos are shrunk to a small JPEG before saving, so a big phone photo is fine.
+# Anything else (like a PDF) is saved as it is, so it has a smaller limit.
+MAX_PHOTO_BYTES = 10 * 1024 * 1024
 MAX_RECEIPT_BYTES = 2 * 1024 * 1024
+MAX_IMAGE_SIDE = 1600
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif"}
+
+
+def looks_like_photo(content_type: str, file_name: str) -> bool:
+    """True for normal image files. SVG is not a photo and is stored as it is."""
+    if content_type == "image/svg+xml":
+        return False
+    return content_type.startswith("image/") or Path(file_name).suffix.lower() in IMAGE_EXTENSIONS
+
+
+def shrink_photo(data: bytes) -> bytes:
+    """Turn a photo (HEIC, PNG, JPEG...) into a smaller JPEG that every browser can show.
+
+    Raises ValueError if the bytes can't be read as an image.
+    """
+    try:
+        with Image.open(BytesIO(data)) as img:
+            img = ImageOps.exif_transpose(img)  # keep the phone's rotation
+            img.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+            if img.mode in ("RGBA", "LA", "P"):
+                rgba = img.convert("RGBA")
+                flat = Image.new("RGB", rgba.size, "white")
+                flat.paste(rgba, mask=rgba.split()[3])
+                img = flat
+            else:
+                img = img.convert("RGB")
+            out = BytesIO()
+            img.save(out, format="JPEG", quality=82, optimize=True)
+            return out.getvalue()
+    except Exception as e:
+        raise ValueError(f"Could not read image: {e}")
+
 
 def can_show_inline(content_type: str) -> bool:
     """PDFs and normal images open in the browser. Everything else downloads.
@@ -696,15 +737,31 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
     if row is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
 
-    data = file.file.read(MAX_RECEIPT_BYTES + 1)
-    if len(data) > MAX_RECEIPT_BYTES:
-        raise HTTPException(status_code=413, detail="Receipt is too big. The limit is 2 MB.")
+    data = file.file.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=413, detail="That file is too big. The limit is 10 MB.")
 
     file_name = Path(file.filename).name if file.filename else "receipt"
     content_type = file.content_type
     if not content_type or content_type == "application/octet-stream":
         # some browsers send no useful type, so fall back to the file extension
         content_type = mimetypes.guess_type(file_name)[0] or "application/octet-stream"
+
+    if looks_like_photo(content_type, file_name):
+        try:
+            data = shrink_photo(data)
+            file_name = f"{Path(file_name).stem}.jpg"
+            content_type = "image/jpeg"
+        except ValueError:
+            # can't read it as an image, so keep it as it is if it is small enough
+            pass
+
+    if len(data) > MAX_RECEIPT_BYTES and content_type != "image/jpeg":
+        raise HTTPException(
+            status_code=413,
+            detail="That file is too big. Files that are not photos can be up to 2 MB.",
+        )
+
     uploaded_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     try:

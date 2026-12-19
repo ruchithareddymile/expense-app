@@ -4,6 +4,9 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+from PIL import Image
+
 from fastapi.testclient import TestClient
 
 
@@ -153,3 +156,62 @@ def test_preview_shows_any_image_inline_but_not_svg(tmp_path: Path):
     )
     response = client.get(f"/transactions/{transaction_id}/receipt/preview")
     assert response.headers["content-disposition"].startswith("attachment")
+
+
+def make_test_image(image_format: str, size=(3000, 2000)) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", size, "white").save(buffer, format=image_format)
+    return buffer.getvalue()
+
+
+def test_big_png_photo_is_shrunk_to_a_jpeg(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+    transaction_id = create_sample_transaction(client)
+
+    png = make_test_image("PNG")
+    response = client.post(
+        f"/transactions/{transaction_id}/receipt",
+        files={"file": ("receipt.png", io.BytesIO(png), "image/png")},
+    )
+    assert response.status_code == 201
+    assert response.json()["transaction"]["receipt_file_name"] == "receipt.jpg"
+
+    saved = client.get(f"/transactions/{transaction_id}/receipt/preview")
+    assert saved.headers["content-type"] == "image/jpeg"
+    assert saved.headers["content-disposition"].startswith("inline")
+    image = Image.open(io.BytesIO(saved.content))
+    assert image.format == "JPEG"
+    assert max(image.size) == main.MAX_IMAGE_SIDE
+
+
+def test_heic_photo_is_converted_to_a_jpeg(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+    transaction_id = create_sample_transaction(client)
+
+    try:
+        heic = make_test_image("HEIF", size=(800, 600))
+    except Exception:
+        pytest.skip("this machine cannot write HEIC files")
+
+    response = client.post(
+        f"/transactions/{transaction_id}/receipt",
+        files={"file": ("IMG_1646.HEIC", io.BytesIO(heic), "image/heic")},
+    )
+    assert response.status_code == 201
+    assert response.json()["transaction"]["receipt_file_name"] == "IMG_1646.jpg"
+
+    saved = client.get(f"/transactions/{transaction_id}/receipt/preview")
+    assert saved.headers["content-type"] == "image/jpeg"
+    assert Image.open(io.BytesIO(saved.content)).format == "JPEG"
+
+
+def test_photo_over_10_mb_returns_413(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+    transaction_id = create_sample_transaction(client)
+
+    too_big = b"x" * (main.MAX_PHOTO_BYTES + 1)
+    response = client.post(
+        f"/transactions/{transaction_id}/receipt",
+        files={"file": ("big.png", io.BytesIO(too_big), "image/png")},
+    )
+    assert response.status_code == 413
