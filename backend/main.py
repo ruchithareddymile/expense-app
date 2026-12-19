@@ -1,14 +1,14 @@
 from __future__ import annotations
 
+import mimetypes
 import os
-import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 from typing import Any, Optional
-from uuid import uuid4
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import (
@@ -16,9 +16,11 @@ from sqlalchemy import (
     Column,
     Float,
     Integer,
+    LargeBinary,
     MetaData,
     Table,
     Text,
+    inspect,
     text,
 )
 from sqlalchemy.exc import SQLAlchemyError
@@ -32,11 +34,18 @@ app = FastAPI()
 engine = make_engine()
 
 
-# --- Receipts directory helper ---
-def get_receipts_dir() -> Path:
-    base = Path(__file__).parent / "uploads" / "receipts"
-    base.mkdir(parents=True, exist_ok=True)
-    return base
+# Receipts are saved inside the database, so they survive Render restarts.
+# The limit keeps the free Neon storage from filling up.
+MAX_RECEIPT_BYTES = 2 * 1024 * 1024
+
+def can_show_inline(content_type: str) -> bool:
+    """PDFs and normal images open in the browser. Everything else downloads.
+
+    SVG is left out on purpose because an SVG file can contain scripts.
+    """
+    if content_type == "image/svg+xml":
+        return False
+    return content_type == "application/pdf" or content_type.startswith("image/")
 
 
 class TransactionBase(BaseModel):
@@ -55,7 +64,6 @@ class Transaction(TransactionBase):
     id: int
     created_at: str
     receipt_file_name: Optional[str] = None
-    receipt_file_path: Optional[str] = None
     receipt_uploaded_at: Optional[str] = None
 
 
@@ -107,8 +115,9 @@ transactions_table = Table(
     Column("note", Text),
     Column("created_at", Text, nullable=False),
     Column("receipt_file_name", Text),
-    Column("receipt_file_path", Text),
     Column("receipt_uploaded_at", Text),
+    Column("receipt_content_type", Text),
+    Column("receipt_data", LargeBinary),
 )
 
 budget_table = Table(
@@ -141,6 +150,18 @@ category_budgets_table = Table(
 def init_db() -> None:
     """Create the tables if they do not exist yet."""
     metadata.create_all(engine)
+    add_missing_receipt_columns()
+
+
+def add_missing_receipt_columns() -> None:
+    """create_all skips tables that already exist, so add the receipt columns by hand."""
+    existing = {col["name"] for col in inspect(engine).get_columns("transactions")}
+    binary_type = "BYTEA" if engine.dialect.name == "postgresql" else "BLOB"
+    wanted = {"receipt_content_type": "TEXT", "receipt_data": binary_type}
+    with engine.begin() as conn:
+        for name, sql_type in wanted.items():
+            if name not in existing:
+                conn.execute(text(f"ALTER TABLE transactions ADD COLUMN {name} {sql_type}"))
 
 
 ALLOWED_TIME_FILTERS = {
@@ -570,7 +591,7 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
             rows = conn.execute(
                 text("""
                 SELECT id, amount, category, type, note, created_at,
-                       receipt_file_name, receipt_file_path, receipt_uploaded_at
+                       receipt_file_name, receipt_uploaded_at
                 FROM transactions
                 ORDER BY created_at DESC, id DESC;
                 """),
@@ -579,7 +600,7 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
             rows = conn.execute(
                 text("""
                 SELECT id, amount, category, type, note, created_at,
-                       receipt_file_name, receipt_file_path, receipt_uploaded_at
+                       receipt_file_name, receipt_uploaded_at
                 FROM transactions
                 WHERE created_at >= :created_at_start
                 ORDER BY created_at DESC, id DESC;
@@ -637,7 +658,7 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
             row = conn.execute(
                 text("""
                 SELECT id, amount, category, type, note, created_at,
-                       receipt_file_name, receipt_file_path, receipt_uploaded_at
+                       receipt_file_name, receipt_uploaded_at
                 FROM transactions
                 WHERE id = :id;
                 """),
@@ -665,7 +686,7 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
 # --- Upload receipt endpoint ---
 @app.post("/transactions/{transaction_id}/receipt", status_code=201)
 def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[str, Any]:
-    """Upload a receipt file for an existing transaction and link it."""
+    """Save a receipt file inside the database for an existing transaction."""
     with engine.begin() as conn:
         row = conn.execute(
             text("SELECT id FROM transactions WHERE id = :id;"),
@@ -675,18 +696,15 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
     if row is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
 
-    suffix = Path(file.filename).suffix if file.filename else ""
-    unique_name = f"{uuid4().hex}{suffix}"
+    data = file.file.read(MAX_RECEIPT_BYTES + 1)
+    if len(data) > MAX_RECEIPT_BYTES:
+        raise HTTPException(status_code=413, detail="Receipt is too big. The limit is 2 MB.")
 
-    receipts_dir = get_receipts_dir()
-    file_path = receipts_dir / unique_name
-
-    try:
-        with file_path.open("wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to save file: {e}")
-
+    file_name = Path(file.filename).name if file.filename else "receipt"
+    content_type = file.content_type
+    if not content_type or content_type == "application/octet-stream":
+        # some browsers send no useful type, so fall back to the file extension
+        content_type = mimetypes.guess_type(file_name)[0] or "application/octet-stream"
     uploaded_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     try:
@@ -695,14 +713,16 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
                 text("""
                 UPDATE transactions
                 SET receipt_file_name = :receipt_file_name,
-                    receipt_file_path = :receipt_file_path,
-                    receipt_uploaded_at = :receipt_uploaded_at
+                    receipt_uploaded_at = :receipt_uploaded_at,
+                    receipt_content_type = :receipt_content_type,
+                    receipt_data = :receipt_data
                 WHERE id = :id;
                 """),
                 {
-                    "receipt_file_name": unique_name,
-                    "receipt_file_path": str(file_path),
+                    "receipt_file_name": file_name,
                     "receipt_uploaded_at": uploaded_at,
+                    "receipt_content_type": content_type,
+                    "receipt_data": data,
                     "id": transaction_id,
                 },
             )
@@ -710,7 +730,7 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
             updated = conn.execute(
                 text("""
                 SELECT id, amount, category, type, note, created_at,
-                       receipt_file_name, receipt_file_path, receipt_uploaded_at
+                       receipt_file_name, receipt_uploaded_at
                 FROM transactions
                 WHERE id = :id;
                 """),
@@ -726,14 +746,12 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
     return {"transaction": Transaction(**dict(updated)).model_dump()}
 
 
-# --- Download receipt endpoint ---
-@app.get("/transactions/{transaction_id}/receipt")
-def get_receipt(transaction_id: int) -> FileResponse:
-    """Return the uploaded receipt file for a transaction."""
+def read_receipt(transaction_id: int) -> tuple[bytes, str, str]:
+    """Return (file bytes, file name, content type) or raise a 404."""
     with engine.begin() as conn:
         row = conn.execute(
             text("""
-            SELECT receipt_file_path, receipt_file_name
+            SELECT receipt_file_name, receipt_content_type, receipt_data
             FROM transactions
             WHERE id = :id;
             """),
@@ -743,44 +761,42 @@ def get_receipt(transaction_id: int) -> FileResponse:
     if row is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
 
-    receipt_file_path = row["receipt_file_path"]
-    receipt_file_name = row["receipt_file_name"]
-
-    if not receipt_file_path or not receipt_file_name:
+    if not row["receipt_file_name"] or row["receipt_data"] is None:
         raise HTTPException(status_code=404, detail="Receipt not found for this transaction")
 
-    file_path = Path(receipt_file_path)
-    if not file_path.exists() or not file_path.is_file():
-        raise HTTPException(status_code=404, detail="Receipt file is missing")
+    return (
+        bytes(row["receipt_data"]),
+        row["receipt_file_name"],
+        row["receipt_content_type"] or "application/octet-stream",
+    )
 
-    return FileResponse(path=file_path, filename=receipt_file_name)
+
+# --- Download receipt endpoint ---
+@app.get("/transactions/{transaction_id}/receipt")
+def get_receipt(transaction_id: int) -> Response:
+    """Return the uploaded receipt as a download."""
+    data, file_name, content_type = read_receipt(transaction_id)
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(file_name)}",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 # --- Preview receipt endpoint ---
 @app.get("/transactions/{transaction_id}/receipt/preview")
-def preview_receipt(transaction_id: int) -> FileResponse:
-    """Return the uploaded receipt file inline for browser preview."""
-    with engine.begin() as conn:
-        row = conn.execute(
-            text("""
-            SELECT receipt_file_path, receipt_file_name
-            FROM transactions
-            WHERE id = :id;
-            """),
-            {"id": transaction_id},
-        ).mappings().fetchone()
-
-    if row is None:
-        raise HTTPException(status_code=404, detail="Transaction not found")
-
-    receipt_file_path = row["receipt_file_path"]
-    receipt_file_name = row["receipt_file_name"]
-
-    if not receipt_file_path or not receipt_file_name:
-        raise HTTPException(status_code=404, detail="Receipt not found for this transaction")
-
-    file_path = Path(receipt_file_path)
-    if not file_path.exists() or not file_path.is_file():
-        raise HTTPException(status_code=404, detail="Receipt file is missing")
-
-    return FileResponse(path=file_path)
+def preview_receipt(transaction_id: int) -> Response:
+    """Show the receipt in the browser (images and PDFs). Other types download instead."""
+    data, file_name, content_type = read_receipt(transaction_id)
+    disposition = "inline" if can_show_inline(content_type) else "attachment"
+    return Response(
+        content=data,
+        media_type=content_type,
+        headers={
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(file_name)}",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

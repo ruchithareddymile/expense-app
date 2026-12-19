@@ -58,13 +58,10 @@ def test_upload_receipt_for_valid_transaction(tmp_path: Path):
 
     data = response.json()["transaction"]
     assert data["id"] == transaction_id
-    assert data["receipt_file_name"] is not None
-    assert data["receipt_file_path"] is not None
+    assert data["receipt_file_name"] == "receipt.pdf"
     assert data["receipt_uploaded_at"] is not None
-
-    saved_path = Path(data["receipt_file_path"])
-    assert saved_path.exists()
-    assert saved_path.is_file()
+    # the file bytes live in the database and are never sent in the transaction JSON
+    assert "receipt_data" not in data
 
 def test_get_receipt_for_valid_transaction(tmp_path: Path):
     client, main, _ = setup_test_app(tmp_path)
@@ -104,3 +101,55 @@ def test_get_receipt_without_uploaded_file_returns_404(tmp_path: Path):
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Receipt not found for this transaction"
+
+
+def test_upload_receipt_over_size_limit_returns_413(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+
+    transaction_id = create_sample_transaction(client)
+
+    too_big = b"x" * (main.MAX_RECEIPT_BYTES + 1)
+    response = client.post(
+        f"/transactions/{transaction_id}/receipt",
+        files={"file": ("big.pdf", io.BytesIO(too_big), "application/pdf")},
+    )
+
+    assert response.status_code == 413
+
+
+def test_preview_receipt_returns_file_inline(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+
+    transaction_id = create_sample_transaction(client)
+
+    file_content = b"preview body"
+    client.post(
+        f"/transactions/{transaction_id}/receipt",
+        files={"file": ("receipt.pdf", io.BytesIO(file_content), "application/pdf")},
+    )
+
+    response = client.get(f"/transactions/{transaction_id}/receipt/preview")
+
+    assert response.status_code == 200
+    assert response.content == file_content
+    assert response.headers["content-disposition"].startswith("inline")
+
+
+def test_preview_shows_any_image_inline_but_not_svg(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+
+    transaction_id = create_sample_transaction(client)
+
+    client.post(
+        f"/transactions/{transaction_id}/receipt",
+        files={"file": ("photo.heic", io.BytesIO(b"heic bytes"), "image/heic")},
+    )
+    response = client.get(f"/transactions/{transaction_id}/receipt/preview")
+    assert response.headers["content-disposition"].startswith("inline")
+
+    client.post(
+        f"/transactions/{transaction_id}/receipt",
+        files={"file": ("pic.svg", io.BytesIO(b"<svg/>"), "image/svg+xml")},
+    )
+    response = client.get(f"/transactions/{transaction_id}/receipt/preview")
+    assert response.headers["content-disposition"].startswith("attachment")
