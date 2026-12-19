@@ -654,6 +654,24 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
 
 
 
+@app.delete("/transactions/{transaction_id}")
+def delete_transaction(transaction_id: int) -> dict[str, str]:
+    """Delete one transaction. Its receipt is stored in the same row, so it goes too."""
+    try:
+        with engine.begin() as conn:
+            result = conn.execute(
+                text("DELETE FROM transactions WHERE id = :id;"),
+                {"id": transaction_id},
+            )
+    except SQLAlchemyError as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+    if result.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    return {"message": "Transaction deleted"}
+
+
 @app.post("/transactions", status_code=201)
 def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
     """Create a transaction row and return the saved record."""
