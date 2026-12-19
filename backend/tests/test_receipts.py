@@ -215,3 +215,28 @@ def test_photo_over_10_mb_returns_413(tmp_path: Path):
         files={"file": ("big.png", io.BytesIO(too_big), "image/png")},
     )
     assert response.status_code == 413
+
+
+def test_delete_transaction_removes_it_and_its_receipt(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+    transaction_id = create_sample_transaction(client)
+    client.post(
+        f"/transactions/{transaction_id}/receipt",
+        files={"file": ("receipt.pdf", io.BytesIO(b"pdf body"), "application/pdf")},
+    )
+
+    response = client.delete(f"/transactions/{transaction_id}")
+
+    assert response.status_code == 200
+    assert response.json()["message"] == "Transaction deleted"
+    assert client.get("/transactions").json()["count"] == 0
+    assert client.get(f"/transactions/{transaction_id}/receipt").status_code == 404
+
+
+def test_delete_missing_transaction_returns_404(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+
+    response = client.delete("/transactions/999")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Transaction not found"

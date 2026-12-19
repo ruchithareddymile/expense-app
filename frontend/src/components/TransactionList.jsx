@@ -1,5 +1,25 @@
+import { useState } from 'react'
 import { API_BASE } from '../constants'
-function TransactionList({ items, loading }) {
+
+function TransactionList({ items, loading, onDeleteTransaction }) {
+  const [deletingId, setDeletingId] = useState(null)
+
+  async function handleDelete(t) {
+    const amount = Math.abs(Number(t.amount)).toFixed(2)
+    const ok = window.confirm(
+      `Delete this ${t.category} transaction of $${amount}?` +
+        (t.receipt_file_name ? ' Its receipt will be deleted too.' : '')
+    )
+    if (!ok) return
+
+    setDeletingId(t.id)
+    try {
+      await onDeleteTransaction(t.id)
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return (
     <div className="transaction-list">
       {items.length === 0 && !loading ? (
@@ -46,12 +66,23 @@ function TransactionList({ items, loading }) {
               </div>
             </div>
 
-            <div
-              className={`transaction-amount ${
-                isIncome ? 'transaction-amount-income' : 'transaction-amount-expense'
-              }`}
-            >
-              {isIncome ? '+' : '-'}${Math.abs(Number(t.amount)).toFixed(2)}
+            <div className="transaction-side">
+              <div
+                className={`transaction-amount ${
+                  isIncome ? 'transaction-amount-income' : 'transaction-amount-expense'
+                }`}
+              >
+                {isIncome ? '+' : '-'}${Math.abs(Number(t.amount)).toFixed(2)}
+              </div>
+
+              <button
+                type="button"
+                className="transaction-delete-button"
+                onClick={() => handleDelete(t)}
+                disabled={deletingId === t.id}
+              >
+                {deletingId === t.id ? 'Deleting…' : 'Delete'}
+              </button>
             </div>
           </div>
         )

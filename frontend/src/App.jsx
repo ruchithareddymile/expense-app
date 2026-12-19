@@ -9,6 +9,7 @@ import TransactionsSection from './components/TransactionsSection'
 import {
   createTransaction,
   deleteCategoryBudget,
+  deleteTransaction,
   fetchBudget,
   fetchBudgetStatus,
   fetchCategoryBudgets,
@@ -486,6 +487,23 @@ function App() {
     }
   }
 
+  async function handleDeleteTransaction(transactionId) {
+    setError('')
+
+    try {
+      await deleteTransaction(transactionId)
+      // Refresh the list and the totals at the same time
+      await Promise.all([
+        loadTransactions(timeFilter),
+        loadSummary(timeFilter),
+        loadBudgetStatus(),
+        loadCategoryBudgets(),
+      ])
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to delete transaction')
+    }
+  }
+
   async function handleSaveBudget(e) {
     e.preventDefault()
 
@@ -645,6 +663,7 @@ function App() {
               loadBudgetStatus={loadBudgetStatus}
               loadSummary={loadSummary}
               loadTransactions={loadTransactions}
+              onDeleteTransaction={handleDeleteTransaction}
               setTimeFilter={setTimeFilter}
               timeFilter={timeFilter}
             />

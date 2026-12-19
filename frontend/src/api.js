@@ -73,6 +73,14 @@ export async function createTransaction(payload) {
   return parseJsonResponse(res, 'POST /transactions failed')
 }
 
+export async function deleteTransaction(transactionId) {
+  const res = await fetch(`${API_BASE}/transactions/${transactionId}`, {
+    method: 'DELETE',
+  })
+
+  return parseEmptyOrJsonResponse(res, 'DELETE /transactions failed')
+}
+
 export async function uploadReceipt(transactionId, file) {
   const formData = new FormData()
   formData.append('file', file)
