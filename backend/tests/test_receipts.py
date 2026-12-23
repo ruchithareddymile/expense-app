@@ -240,3 +240,33 @@ def test_delete_missing_transaction_returns_404(tmp_path: Path):
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Transaction not found"
+
+
+def test_convert_returns_a_jpeg_and_saves_nothing(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+    create_sample_transaction(client)
+
+    png = make_test_image("PNG", size=(3000, 2000))
+    response = client.post(
+        "/receipts/convert?max_side=800",
+        files={"file": ("receipt.png", io.BytesIO(png), "image/png")},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    image = Image.open(io.BytesIO(response.content))
+    assert image.format == "JPEG"
+    assert max(image.size) == 800
+    # converting a photo does not attach anything to a transaction
+    assert client.get("/transactions").json()["items"][0]["receipt_file_name"] is None
+
+
+def test_convert_unreadable_file_returns_400(tmp_path: Path):
+    client, main, _ = setup_test_app(tmp_path)
+
+    response = client.post(
+        "/receipts/convert",
+        files={"file": ("notes.png", io.BytesIO(b"not a photo"), "image/png")},
+    )
+
+    assert response.status_code == 400
