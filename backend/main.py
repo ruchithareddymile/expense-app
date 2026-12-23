@@ -56,7 +56,7 @@ def looks_like_photo(content_type: str, file_name: str) -> bool:
     return content_type.startswith("image/") or Path(file_name).suffix.lower() in IMAGE_EXTENSIONS
 
 
-def shrink_photo(data: bytes) -> bytes:
+def shrink_photo(data: bytes, max_side: int = MAX_IMAGE_SIDE) -> bytes:
     """Turn a photo (HEIC, PNG, JPEG...) into a smaller JPEG that every browser can show.
 
     Raises ValueError if the bytes can't be read as an image.
@@ -64,7 +64,7 @@ def shrink_photo(data: bytes) -> bytes:
     try:
         with Image.open(BytesIO(data)) as img:
             img = ImageOps.exif_transpose(img)  # keep the phone's rotation
-            img.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+            img.thumbnail((max_side, max_side))
             if img.mode in ("RGBA", "LA", "P"):
                 rgba = img.convert("RGBA")
                 flat = Image.new("RGB", rgba.size, "white")
@@ -740,6 +740,24 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
 
     except SQLAlchemyError as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+
+# --- Convert a photo to JPEG (used by the receipt scanner) ---
+@app.post("/receipts/convert")
+def convert_receipt_image(file: UploadFile = File(...), max_side: int = 2000) -> Response:
+    """Turn a photo (like an iPhone HEIC) into a JPEG the browser can read. Nothing is saved."""
+    max_side = min(max(max_side, 800), 3000)
+
+    data = file.file.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=413, detail="That file is too big. The limit is 10 MB.")
+
+    try:
+        jpeg = shrink_photo(data, max_side)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="That file could not be read as a photo.")
+
+    return Response(content=jpeg, media_type="image/jpeg")
 
 
 # --- Upload receipt endpoint ---
