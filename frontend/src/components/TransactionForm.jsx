@@ -28,6 +28,9 @@ function TransactionForm({
   const scan = scanState.file === receiptFile ? scanState : { status: 'idle', message: '' }
   const isScanning = scan.status === 'scanning'
 
+  // changing this number gives the file box a new identity, which empties it
+  const [fileBoxKey, setFileBoxKey] = useState(0)
+
   // a suggested category for the note, shown only while the Category box is empty
   const [suggestion, setSuggestion] = useState(null)
   const showSuggestion =
@@ -50,6 +53,22 @@ function TransactionForm({
 
     return () => clearTimeout(timer)
   }, [note, category])
+
+  // put every box back to how it looks when the form is first opened
+  function handleClear() {
+    setType('expense')
+    setAmount('')
+    setCategory('')
+    setDate(new Date().toLocaleDateString('en-CA'))
+    setNote('')
+    setReceiptFile(null)
+    setFileBoxKey((key) => key + 1)
+    setSuggestion(null)
+    setScanState({ file: null, status: 'idle', message: '' })
+  }
+
+  const hasAnythingFilledIn =
+    amount !== '' || category !== '' || note !== '' || receiptFile !== null
 
   async function handleScan() {
     const file = receiptFile
@@ -205,6 +224,7 @@ function TransactionForm({
         <label style={{ display: 'grid', gap: 6 }}>
           Receipt
           <input
+            key={fileBoxKey}
             type="file"
             accept="image/*,.pdf"
             disabled={isScanning}
@@ -233,6 +253,12 @@ function TransactionForm({
         <button type="submit" disabled={!isFormValid || saving}>
           {saving ? 'Saving…' : 'Save transaction'}
         </button>
+
+        {hasAnythingFilledIn ? (
+          <button type="button" onClick={handleClear} disabled={saving || isScanning}>
+            Clear the form
+          </button>
+        ) : null}
       </form>
     </div>
   )
