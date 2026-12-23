@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import mimetypes
 import os
+import threading
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 from typing import Any, Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps
@@ -28,6 +29,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.exc import SQLAlchemyError
 
+from category_model import suggest_category, warm_up
 from database import make_engine
 
 # lets Pillow open iPhone HEIC photos
@@ -459,6 +461,8 @@ def get_category_budget_alert(category: str) -> Optional[dict[str, Any]]:
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
+    # load the category model in the background so the server starts without waiting for it
+    threading.Thread(target=warm_up, daemon=True).start()
 
 
 
@@ -740,6 +744,34 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
 
     except SQLAlchemyError as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+
+# --- Suggest a category from a store name or note ---
+@app.get("/categories/suggest")
+def suggest_transaction_category(
+    note: str = Query(..., min_length=2, max_length=100),
+) -> dict[str, Any]:
+    """Suggest a category for a store name, using the built-in list and the user's own history."""
+    try:
+        with engine.begin() as conn:
+            rows = conn.execute(
+                text("""
+                SELECT note, category
+                FROM transactions
+                WHERE note IS NOT NULL AND TRIM(note) <> ''
+                ORDER BY id DESC
+                LIMIT 2000;
+                """),
+            ).fetchall()
+    except SQLAlchemyError as e:
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
+
+    history = [(row[0], row[1]) for row in rows]
+    suggestion = suggest_category(note, history)
+
+    if suggestion is None:
+        return {"category": None, "confidence": 0}
+    return suggestion
 
 
 # --- Convert a photo to JPEG (used by the receipt scanner) ---
