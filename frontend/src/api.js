@@ -99,6 +99,14 @@ export async function convertReceiptImage(file, maxSide) {
   return res.blob()
 }
 
+// Asks the backend which category fits a store name. category is null when it is not sure.
+export async function fetchCategorySuggestion(note) {
+  const res = await fetch(
+    `${API_BASE}/categories/suggest?note=${encodeURIComponent(note)}`
+  )
+  return parseJsonResponse(res, 'GET /categories/suggest failed')
+}
+
 export async function uploadReceipt(transactionId, file) {
   const formData = new FormData()
   formData.append('file', file)

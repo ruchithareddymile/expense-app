@@ -1,5 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { fetchCategorySuggestion } from '../api'
 import { canScan, scanReceipt } from '../receiptScanner'
+
+// The model only suggests when it is at least this sure.
+const MIN_CONFIDENCE = 0.5
 
 function TransactionForm({
   amount,
@@ -23,6 +27,29 @@ function TransactionForm({
   const [scanState, setScanState] = useState({ file: null, status: 'idle', message: '' })
   const scan = scanState.file === receiptFile ? scanState : { status: 'idle', message: '' }
   const isScanning = scan.status === 'scanning'
+
+  // a suggested category for the note, shown only while the Category box is empty
+  const [suggestion, setSuggestion] = useState(null)
+  const showSuggestion =
+    suggestion && !category.trim() && suggestion.forNote === note.trim()
+
+  useEffect(() => {
+    const text = note.trim()
+    if (text.length < 3 || category.trim()) return
+
+    const timer = setTimeout(async () => {
+      try {
+        const result = await fetchCategorySuggestion(text)
+        if (result.category && result.confidence >= MIN_CONFIDENCE) {
+          setSuggestion({ forNote: text, category: result.category })
+        }
+      } catch {
+        // suggestions are optional, so a failed one is simply not shown
+      }
+    }, 600)
+
+    return () => clearTimeout(timer)
+  }, [note, category])
 
   async function handleScan() {
     const file = receiptFile
@@ -57,6 +84,20 @@ function TransactionForm({
       if (result.merchant && !note.trim()) {
         setNote(result.merchant)
         filled.push(`note “${result.merchant}”`)
+      }
+
+      // fill in the category too when the model is sure and the box is still empty
+      const nameToCheck = note.trim() || result.merchant
+      if (nameToCheck && !category.trim()) {
+        try {
+          const guess = await fetchCategorySuggestion(nameToCheck)
+          if (guess.category && guess.confidence >= MIN_CONFIDENCE) {
+            setCategory(guess.category)
+            filled.push(`category ${guess.category}`)
+          }
+        } catch {
+          // the scan still worked, there is just no category suggestion
+        }
       }
 
       let message
@@ -127,6 +168,18 @@ function TransactionForm({
               <option key={c} value={c} />
             ))}
           </datalist>
+          {showSuggestion ? (
+            <span style={{ fontSize: 12, fontWeight: 400 }}>
+              Suggested:{' '}
+              <button
+                type="button"
+                onClick={() => setCategory(suggestion.category)}
+                style={{ padding: '2px 10px', fontSize: 12 }}
+              >
+                {suggestion.category}
+              </button>
+            </span>
+          ) : null}
           {isNewCategory ? (
             <span style={{ fontSize: 12, opacity: 0.7, fontWeight: 400 }}>
               “{typedCategory}” will be added as a new category.
