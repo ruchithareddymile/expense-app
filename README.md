@@ -1,210 +1,151 @@
-# Where’d It Go?
+# Where'd It Go?
 
-Where’d It Go? Is a expense tracking web application built as part of my Master’s project. The goal of this project is to help users track their income and expenses and clearly see where their money is going.
+A simple income and expense tracker. You add what you earn and spend, and it shows where your money is going. You can also attach a receipt to a transaction, or scan a receipt photo and let the app fill in the details.
 
-This is the working prototype updated through Review Cycle 3.
+**Live app:** https://expense-app-phi-red.vercel.app
 
+The backend runs on a free server that goes to sleep when nobody uses it. The first request after a break can take about a minute to wake it up.
 
-## Project Overview
+![Home screen](docs/screenshots/home.png)
 
-This application allows a user to:
+## What it does
 
-- Add income or expense transactions  
-- View total income  
-- View total expenses  
-- See available balance  
-- View a list of recent transactions 
-- Select a predefined category while adding a transaction  
-- Set a monthly budget limit  
-- See monthly budget status (spent this month, remaining, over budget)   
-- Filter transactions by selected time ranges  
-- Set monthly budgets for individual categories  
-- Receive an over budget popup alert after saving an expense  
-- View spending visualization by category  
+- Add income or expense transactions with a category, date and note
+- See total income, total expenses and the available balance
+- Filter everything by time range (all time, this month, last 3 months, last 6 months, this year)
+- Set a monthly budget and budgets for each category, with an over budget alert
+- See spending by category in charts
+- Delete a transaction
+- Attach a receipt (photo or PDF) and view it later
+- Scan a receipt photo to fill in the amount, date and store name
+- Get a category suggestion from the store name
 
-The main focus for this phase was to build a clean and working full-stack application where the frontend and backend are properly connected.
+![Add transaction with a scanned receipt](docs/screenshots/scan-receipt.png)
 
+## How the receipt scanner works
 
-## Technology Used
+1. Pick a receipt photo in the Add form and press the scan button.
+2. The text is read in the browser with Tesseract.js, so the photo is not sent anywhere just to be scanned.
+3. A small parser looks through the text for the total, the date and the store name.
+4. The form is filled in and you check it before saving.
 
-The project is built using a full-stack structure:
+iPhone photos (HEIC) that the browser cannot open are converted to JPEG by the backend first. Uploaded photos are also shrunk to JPEG so they stay small.
 
-- Frontend: React (Vite)  
-- Backend: FastAPI  
-- Database: SQLite  
+It works best on a clear, flat photo of the receipt. If it cannot find something, it leaves that field empty.
 
-The frontend handles the user interface and form inputs.  
-The backend handles API requests and stores data in the database.  
-SQLite is used for simple and lightweight data storage.
+## How the category suggestion works
 
+This is a small machine learning model, not an outside service.
 
-## Features Implemented
+- The model is scikit-learn TF-IDF with Naive Bayes
+- It starts with a built-in list of common stores (Walmart, Netflix, Shell and so on)
+- It also learns from your own saved transactions, so it follows your habits
+- It only suggests a category when it is at least 50% sure
 
-### Review Cycle 1
+![Category suggestion](docs/screenshots/suggestion.png)
 
+## Architecture
 
-### App Layout
-- App title and subheading  
-- Greeting with current date  
-- Clean and simple UI  
+```mermaid
+flowchart LR
+    A[Browser: React app on Vercel] -->|REST calls| B[FastAPI on Render]
+    B -->|SQLAlchemy| C[(PostgreSQL on Neon)]
+    A -->|reads the text in the photo| D[Tesseract.js in the browser]
+    B --> E[scikit-learn category model]
+```
 
-### Financial Summary
-- Available balance  
-- Total income  
-- Total expenses  
+Receipt files are stored in the database. The free server has no permanent disk, so files saved there would disappear.
 
-The balance updates automatically whenever a new transaction is added.
+## Tech stack
 
-### Add Transaction
-Users can:
-- Select income or expense  
-- Enter amount  
-- Enter category  
-- Add an optional note  
+Frontend:
+- React 19 with Vite
+- Recharts for the charts
+- Tesseract.js for reading receipts
+- Vitest for tests
+- Hosted on Vercel
 
-After saving, the data is stored in the database and the screen updates.
+Backend:
+- FastAPI (Python)
+- SQLAlchemy
+- scikit-learn
+- Pillow and pillow-heif for receipt photos
+- pytest for tests
+- Hosted on Render
 
-### Transaction History
-- Displays recent transactions  
-- Shows category, date, note, and amount  
-- Income appears in green  
-- Expenses appear in red  
+Database:
+- PostgreSQL on Neon
+- SQLite when running locally without a database URL
 
-### Review Cycle 2
+Everything runs on free plans.
 
-- Summary totals card (available balance, total income, total expenses)
-- Predefined category dropdown
-- Monthly budget feature (global monthly limit)
-- Monthly budget status (spent this month, remaining, over budget)
-- Backend tests using pytest
+## API
 
-### Review Cycle 3
+- `GET /summary`: totals and balance
+- `GET /transactions`: list of transactions
+- `POST /transactions`: add a transaction
+- `DELETE /transactions/{id}`: delete a transaction
+- `GET /budget`, `POST /budget`, `GET /budget/status`: monthly budget
+- `GET /category-budgets`, `POST /category-budgets`, `DELETE /category-budgets/{name}`: category budgets
+- `POST /transactions/{id}/receipt`: attach a receipt
+- `GET /transactions/{id}/receipt`: download a receipt
+- `GET /transactions/{id}/receipt/preview`: view a receipt in the browser
+- `POST /receipts/convert`: turn a photo into a JPEG (used by the scanner)
+- `GET /categories/suggest?note=...`: suggest a category
 
-- Time based transaction filtering with all time, this month, last 3 months, last 6 months, and this year options
-- Filtered summary totals based on the selected time range
-- Category based monthly budgets for predefined categories
-- Delete support for saved category budgets
-- Over budget popup alert after saving an expense that crosses a category budget
-- Spending visualization page for filtered expense data
-- Navigation links for moving between sections and the visualization page
-- Additional backend tests for filtering, category budget logic, and over budget behavior
+## Run it on your computer
 
-
-## Backend Functionality
-
-The backend provides the following API endpoints:
-
-- GET /transactions → Returns all transactions  
-- POST /transactions → Adds a new transaction  
-- GET /summary → Returns total income, total expenses, and available balance
-- GET /budget → Returns the saved monthly budget (or null if not set)
-- POST /budget → Saves the monthly budget
-- GET /budget/status → Returns monthly spending and budget status
-- GET /category-budgets → Returns category budget status for predefined categories
-- POST /category-budgets → Saves or updates a category budget
-- DELETE /category-budgets/{category_name} → Deletes a saved category budget
-- GET /transactions?time_filter=... → Returns transactions for the selected time range
-- GET /summary?time_filter=... → Returns filtered summary totals
-
-The database is automatically initialized when the server starts.
-
-Basic error handling was added to improve stability.
-
-
-
-## How to Run the Application
-
-### 1. Run the Backend
-
-Go to the backend folder:
+### Backend
 
 ```
 cd backend
-```
-
-Create and activate virtual environment (Mac):
-
-```
 python3 -m venv venv
 source venv/bin/activate
-```
-
-Install dependencies:
-
-```
 pip install -r requirements.txt
-```
-
-Start the server:
-
-```
 python -m uvicorn main:app --reload
 ```
 
-The backend will run at:
+It runs at http://127.0.0.1:8000. Without a `DATABASE_URL` it saves to a local SQLite file. To use PostgreSQL, put `DATABASE_URL=...` in a `backend/.env` file (this file is not committed).
 
-```
-http://127.0.0.1:8000
-```
-
-### 2. Run the Frontend
-
-Open a new terminal and go to the frontend folder:
+### Frontend
 
 ```
 cd frontend
-```
-
-Install dependencies:
-
-```
 npm install
-```
-This project also uses Recharts for the spending visualization feature.
-
-Start the development server:
-
-```
 npm run dev
 ```
 
-The frontend will run at:
+It runs at http://localhost:5173.
+
+## Tests
+
+Backend (from the `backend` folder):
 
 ```
-http://localhost:5173
+python -m pytest -q
 ```
 
-### 3.Running Backend Tests
-
-From the backend folder:
+Frontend (from the `frontend` folder):
 
 ```
-cd backend
-pytest -q
+npm test
 ```
 
+Both run automatically on GitHub for every push to main and every pull request.
 
-## Current Status
+## Project history
 
-At the end of Review Cycle 1:
+This started as a Master's project built over three review cycles:
 
-- The application is fully working.  
-- Users can add transactions.  
-- The balance updates correctly.  
-- The frontend and backend are successfully integrated.  
-- Code has been cleaned and basic refactoring has been done.  
+- Cycle 1: adding transactions, summary totals and history
+- Cycle 2: categories, a monthly budget and backend tests
+- Cycle 3: time filters, category budgets, the over budget alert and the spending charts
 
-At the end of Review Cycle 2:
-- Users can select predefined categories while adding a transaction.  
-- Users can set a monthly budget and see current month budget status.  
-- Backend tests pass for summary totals and budget logic.  
+After that I moved the database to PostgreSQL, added receipts, the receipt scanner, delete and the category suggestions.
 
+## What I want to add next
 
-At the end of Review Cycle 3:
-- Users can filter transactions and summary values by selected time ranges.
-- Users can save and delete monthly budgets for predefined categories.
-- The system shows an over budget popup alert after saving an expense that crosses a category budget.
-- Users can view spending visualization for filtered expense data.
-- Backend tests cover key Review Cycle 3 filtering and budgeting logic.
-
-This project now includes the main Review Cycle 3 features and serves as the foundation for future improvements such as authentication and additional analytics.
+- Login so each person has their own data
+- A demo mode
+- CSV import
+- Short plain-language spending insights
