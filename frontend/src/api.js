@@ -81,6 +81,24 @@ export async function deleteTransaction(transactionId) {
   return parseEmptyOrJsonResponse(res, 'DELETE /transactions failed')
 }
 
+// Asks the backend to turn a photo (like an iPhone HEIC) into a JPEG. Nothing is saved.
+export async function convertReceiptImage(file, maxSide) {
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const res = await fetch(`${API_BASE}/receipts/convert?max_side=${maxSide}`, {
+    method: 'POST',
+    body: formData,
+  })
+
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(`POST /receipts/convert failed (${res.status}): ${text}`)
+  }
+
+  return res.blob()
+}
+
 export async function uploadReceipt(transactionId, file) {
   const formData = new FormData()
   formData.append('file', file)

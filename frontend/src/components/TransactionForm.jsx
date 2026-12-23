@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { canScan, scanReceipt } from '../receiptScanner'
+
 function TransactionForm({
   amount,
   category,
@@ -16,6 +19,63 @@ function TransactionForm({
   setType,
   type,
 }) {
+  // the scan result belongs to one file, so it disappears when another file is picked
+  const [scanState, setScanState] = useState({ file: null, status: 'idle', message: '' })
+  const scan = scanState.file === receiptFile ? scanState : { status: 'idle', message: '' }
+  const isScanning = scan.status === 'scanning'
+
+  async function handleScan() {
+    const file = receiptFile
+    setScanState({ file, status: 'scanning', message: 'Getting ready…' })
+
+    try {
+      const result = await scanReceipt(file, (progress) => {
+        const message = progress.loading
+          ? 'Getting ready… (the first scan takes a bit longer)'
+          : `Reading the receipt… ${progress.percent}%`
+        setScanState({ file, status: 'scanning', message })
+      })
+
+      const filled = []
+      const missing = []
+
+      if (result.amount !== null) {
+        setAmount(result.amount.toFixed(2))
+        filled.push(`amount $${result.amount.toFixed(2)}`)
+      } else {
+        missing.push('the total')
+      }
+
+      if (result.date) {
+        setDate(result.date)
+        filled.push(`date ${result.date}`)
+      } else {
+        missing.push('the date')
+      }
+
+      // never replace a note the user already typed
+      if (result.merchant && !note.trim()) {
+        setNote(result.merchant)
+        filled.push(`note “${result.merchant}”`)
+      }
+
+      let message
+      if (filled.length === 0) {
+        message = 'I could not find anything on this photo. A flatter, brighter photo usually works better.'
+      } else {
+        message = `Filled in: ${filled.join(', ')}. Please check it before saving.`
+        if (missing.length > 0) message += ` I could not find ${missing.join(' or ')}.`
+      }
+      setScanState({ file, status: 'done', message })
+    } catch {
+      setScanState({
+        file,
+        status: 'error',
+        message: 'Could not read this photo. Try a JPG or PNG, or type the details yourself.',
+      })
+    }
+  }
+
   const typedCategory = category.trim()
   const isNewCategory =
     typedCategory.length > 0 &&
@@ -94,6 +154,7 @@ function TransactionForm({
           <input
             type="file"
             accept="image/*,.pdf"
+            disabled={isScanning}
             onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
           />
           {receiptFile ? (
@@ -102,6 +163,19 @@ function TransactionForm({
             </span>
           ) : null}
         </label>
+
+        {canScan(receiptFile) ? (
+          <div style={{ display: 'grid', gap: 6 }}>
+            <button type="button" onClick={handleScan} disabled={isScanning}>
+              {isScanning ? 'Scanning…' : 'Scan receipt to fill in the details'}
+            </button>
+            {scan.message ? (
+              <span style={{ fontSize: 12, opacity: 0.8 }} role="status">
+                {scan.message}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
         <button type="submit" disabled={!isFormValid || saving}>
           {saving ? 'Saving…' : 'Save transaction'}
