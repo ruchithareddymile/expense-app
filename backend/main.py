@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import mimetypes
 import os
+import re
 import threading
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
@@ -9,7 +10,8 @@ from pathlib import Path
 from urllib.parse import quote
 from typing import Any, Optional
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps
@@ -29,6 +31,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.exc import SQLAlchemyError
 
+from auth import create_token, hash_password, read_token, verify_password
 from category_model import suggest_category, warm_up
 from database import make_engine
 
@@ -110,6 +113,16 @@ class Transaction(TransactionBase):
     receipt_uploaded_at: Optional[str] = None
 
 
+# Sign up and log in
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class Credentials(BaseModel):
+    email: str = Field(..., max_length=254)
+    # bcrypt only reads the first 72 bytes, so longer passwords are not allowed
+    password: str = Field(..., min_length=8, max_length=72)
+
+
 # Budget models
 class BudgetSet(BaseModel):
     monthly_limit: float = Field(..., gt=0)
@@ -142,6 +155,15 @@ app.add_middleware(
 # The three tables, described once so SQLAlchemy can create them on SQLite
 # and on Postgres.
 metadata = MetaData()
+
+users_table = Table(
+    "users",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("email", Text, nullable=False, unique=True),
+    Column("password_hash", Text, nullable=False),
+    Column("created_at", Text, nullable=False),
+)
 
 transactions_table = Table(
     "transactions",
@@ -456,6 +478,88 @@ def get_category_budget_alert(category: str) -> Optional[dict[str, Any]]:
         "over_budget": over_budget,
         "over_by": over_by,
     }
+
+
+# --- Sign up, log in, and find out who is logged in ---
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_current_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+) -> dict[str, Any]:
+    """Read the login token from the request and return that user, or answer 401."""
+    user_id = read_token(credentials.credentials) if credentials else None
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Please log in")
+
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("SELECT id, email FROM users WHERE id = :id;"),
+            {"id": user_id},
+        ).mappings().fetchone()
+
+    if row is None:
+        raise HTTPException(status_code=401, detail="Please log in")
+    return {"id": row["id"], "email": row["email"]}
+
+
+def clean_credentials(creds: Credentials) -> tuple[str, str]:
+    email = creds.email.strip().lower()
+    if not EMAIL_PATTERN.match(email):
+        raise HTTPException(status_code=422, detail="Please enter a valid email")
+    return email, creds.password
+
+
+@app.post("/auth/register", status_code=201)
+def register(creds: Credentials) -> dict[str, Any]:
+    email, password = clean_credentials(creds)
+
+    with engine.begin() as conn:
+        taken = conn.execute(
+            text("SELECT id FROM users WHERE email = :email;"),
+            {"email": email},
+        ).fetchone()
+        if taken is not None:
+            raise HTTPException(status_code=409, detail="That email already has an account")
+
+        result = conn.execute(
+            text("""
+            INSERT INTO users (email, password_hash, created_at)
+            VALUES (:email, :password_hash, :created_at)
+            RETURNING id;
+            """),
+            {
+                "email": email,
+                "password_hash": hash_password(password),
+                "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            },
+        )
+        user_id = result.scalar_one()
+
+    return {"token": create_token(user_id), "email": email}
+
+
+@app.post("/auth/login")
+def login(creds: Credentials) -> dict[str, Any]:
+    email, password = clean_credentials(creds)
+
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("SELECT id, password_hash FROM users WHERE email = :email;"),
+            {"email": email},
+        ).mappings().fetchone()
+
+    # same message for a wrong email and a wrong password, so nobody can find out
+    # which emails have accounts
+    if row is None or not verify_password(password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Incorrect email or password")
+
+    return {"token": create_token(row["id"]), "email": email}
+
+
+@app.get("/auth/me")
+def me(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    return {"email": user["email"]}
 
 
 @app.on_event("startup")
