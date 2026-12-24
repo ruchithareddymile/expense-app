@@ -6,6 +6,13 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 
+def log_in(client: TestClient, email: str = "tester@example.com") -> None:
+    """Sign up a user and make every request from this client use their login."""
+    response = client.post("/auth/register", json={"email": email, "password": "password123"})
+    assert response.status_code == 201
+    client.headers.update({"Authorization": f"Bearer {response.json()['token']}"})
+
+
 def setup_test_app(tmp_path: Path):
     os.environ["EXPENSE_DB_PATH"] = str(tmp_path / "test_categories.db")
 
@@ -21,7 +28,9 @@ def setup_test_app(tmp_path: Path):
     importlib.reload(main)
     main.init_db()
 
-    return TestClient(main.app), main
+    client = TestClient(main.app)
+    log_in(client)
+    return client, main
 
 
 def add_transaction(client: TestClient, category: str, note: str):

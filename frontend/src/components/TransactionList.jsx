@@ -1,8 +1,16 @@
 import { useState } from 'react'
-import { API_BASE } from '../constants'
+import { openReceipt } from '../api'
 
 function TransactionList({ items, loading, onDeleteTransaction }) {
   const [deletingId, setDeletingId] = useState(null)
+
+  async function handleOpenReceipt(t, download) {
+    try {
+      await openReceipt(t.id, t.receipt_file_name, { download })
+    } catch {
+      window.alert('Could not open the receipt. Please try again.')
+    }
+  }
 
   async function handleDelete(t) {
     const amount = Math.abs(Number(t.amount)).toFixed(2)
@@ -45,22 +53,20 @@ function TransactionList({ items, loading, onDeleteTransaction }) {
                 {t.receipt_file_name ? (
                   <div className="transaction-receipts">
                     <span>Receipt attached</span>
-                    <a
+                    <button
+                      type="button"
                       className="receipt-link"
-                      href={`${API_BASE}/transactions/${t.id}/receipt/preview`}
-                      target="_blank"
-                      rel="noreferrer"
+                      onClick={() => handleOpenReceipt(t, false)}
                     >
                       View Receipt
-                    </a>
-                    <a
+                    </button>
+                    <button
+                      type="button"
                       className="receipt-link"
-                      href={`${API_BASE}/transactions/${t.id}/receipt`}
-                      target="_blank"
-                      rel="noreferrer"
+                      onClick={() => handleOpenReceipt(t, true)}
                     >
                       Download Receipt
-                    </a>
+                    </button>
                   </div>
                 ) : null}
               </div>

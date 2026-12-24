@@ -9,3 +9,5 @@ python-dotenv
 pillow
 pillow-heif
 scikit-learn
+bcrypt
+pyjwt

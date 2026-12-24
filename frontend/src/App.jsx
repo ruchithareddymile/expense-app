@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import './App.css'
+import { clearSession, getSession } from './auth'
+import LoginScreen from './components/LoginScreen'
 import { CATEGORIES } from './constants'
 import CategoryBudgetsSection from './components/CategoryBudgetsSection'
 import MonthlyBudgetSection from './components/MonthlyBudgetSection'
@@ -291,7 +293,7 @@ function todayString() {
   return `${now.getFullYear()}-${month}-${day}`
 }
 
-function App() {
+function ExpenseApp({ email, onLogout }) {
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
@@ -628,6 +630,12 @@ function App() {
         <div className="app-brand">
           <h1 className="app-title">Where’d-it-go?</h1>
           <p className="app-subtitle">A Simple Income and Expense Tracker</p>
+          <div className="app-user">
+            <span>{email}</span>
+            <button type="button" onClick={onLogout}>
+              Log out
+            </button>
+          </div>
         </div>
       </header>
 
@@ -727,6 +735,35 @@ function App() {
       </main>
     </div>
   )
+}
+
+// Shows the login screen until someone is logged in, then the app itself.
+function App() {
+  const [session, setSession] = useState(() => getSession())
+  const [notice, setNotice] = useState('')
+
+  // api.js sends this when the server says the login is no longer good
+  useEffect(() => {
+    function handleExpired() {
+      setSession(null)
+      setNotice('Your login expired. Please log in again.')
+    }
+    window.addEventListener('session-expired', handleExpired)
+    return () => window.removeEventListener('session-expired', handleExpired)
+  }, [])
+
+  function handleLogout() {
+    clearSession()
+    setNotice('')
+    setSession(null)
+  }
+
+  if (!session) {
+    return <LoginScreen notice={notice} onLoggedIn={setSession} />
+  }
+
+  // the key starts the app fresh when a different person logs in
+  return <ExpenseApp key={session.email} email={session.email} onLogout={handleLogout} />
 }
 
 export default App
