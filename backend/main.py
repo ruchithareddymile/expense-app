@@ -183,7 +183,13 @@ transactions_table = Table(
     Column("receipt_uploaded_at", Text),
     Column("receipt_content_type", Text),
     Column("receipt_data", LargeBinary),
+    # who owns this transaction (empty only for old rows saved before logins existed)
+    Column("user_id", Integer),
 )
+
+# The two tables below are the old budget tables from before logins. They hold
+# one budget for the whole app, so they are only read once, to hand the old
+# budgets to the first account (see claim_old_data).
 
 budget_table = Table(
     "budget",
@@ -212,10 +218,77 @@ category_budgets_table = Table(
 )
 
 
+# Budgets for each user. These replace the two old tables above.
+user_budgets_table = Table(
+    "user_budgets",
+    metadata,
+    Column("user_id", Integer, primary_key=True),
+    Column(
+        "monthly_limit",
+        Float,
+        CheckConstraint("monthly_limit > 0"),
+        nullable=False,
+    ),
+    Column("updated_at", Text, nullable=False),
+)
+
+user_category_budgets_table = Table(
+    "user_category_budgets",
+    metadata,
+    Column("user_id", Integer, primary_key=True),
+    Column("category", Text, primary_key=True),
+    Column(
+        "monthly_limit",
+        Float,
+        CheckConstraint("monthly_limit > 0"),
+        nullable=False,
+    ),
+    Column("updated_at", Text, nullable=False),
+)
+
+
 def init_db() -> None:
     """Create the tables if they do not exist yet."""
     metadata.create_all(engine)
     add_missing_receipt_columns()
+    add_missing_user_column()
+
+
+def add_missing_user_column() -> None:
+    """Old databases have no user_id on transactions, so add it by hand."""
+    existing = {col["name"] for col in inspect(engine).get_columns("transactions")}
+    with engine.begin() as conn:
+        if "user_id" not in existing:
+            conn.execute(text("ALTER TABLE transactions ADD COLUMN user_id INTEGER"))
+        conn.execute(
+            text("CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions (user_id)")
+        )
+
+
+def claim_old_data(conn, user_id: int) -> None:
+    """Give everything saved before logins existed to this user.
+
+    Only the very first account calls this. The old transactions have no owner,
+    and the old budgets were shared, so they become this user's.
+    """
+    conn.execute(
+        text("UPDATE transactions SET user_id = :user_id WHERE user_id IS NULL;"),
+        {"user_id": user_id},
+    )
+    conn.execute(
+        text("""
+        INSERT INTO user_budgets (user_id, monthly_limit, updated_at)
+        SELECT CAST(:user_id AS INTEGER), monthly_limit, updated_at FROM budget;
+        """),
+        {"user_id": user_id},
+    )
+    conn.execute(
+        text("""
+        INSERT INTO user_category_budgets (user_id, category, monthly_limit, updated_at)
+        SELECT CAST(:user_id AS INTEGER), category, monthly_limit, updated_at FROM category_budgets;
+        """),
+        {"user_id": user_id},
+    )
 
 
 def add_missing_receipt_columns() -> None:
@@ -294,33 +367,45 @@ def get_time_filter_start(time_filter: str) -> Optional[str]:
     return None
 
 
-def get_summary_totals_by_filter(time_filter: str = "all_time") -> dict[str, float]:
+def get_summary_totals_by_filter(user_id: int, time_filter: str = "all_time") -> dict[str, float]:
     start_iso = get_time_filter_start(time_filter)
 
     with engine.begin() as conn:
         if start_iso is None:
             income_row = conn.execute(
-                text("SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'income';"),
+                text("""
+                SELECT COALESCE(SUM(amount), 0) AS total
+                FROM transactions
+                WHERE type = 'income' AND user_id = :user_id;
+                """),
+                {"user_id": user_id},
             ).mappings().fetchone()
             expense_row = conn.execute(
-                text("SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'expense';"),
+                text("""
+                SELECT COALESCE(SUM(amount), 0) AS total
+                FROM transactions
+                WHERE type = 'expense' AND user_id = :user_id;
+                """),
+                {"user_id": user_id},
             ).mappings().fetchone()
         else:
             income_row = conn.execute(
                 text("""
                 SELECT COALESCE(SUM(amount), 0) AS total
                 FROM transactions
-                WHERE type = 'income' AND created_at >= :created_at_start;
+                WHERE type = 'income' AND user_id = :user_id
+                  AND created_at >= :created_at_start;
                 """),
-                {"created_at_start": start_iso},
+                {"created_at_start": start_iso, "user_id": user_id},
             ).mappings().fetchone()
             expense_row = conn.execute(
                 text("""
                 SELECT COALESCE(SUM(amount), 0) AS total
                 FROM transactions
-                WHERE type = 'expense' AND created_at >= :created_at_start;
+                WHERE type = 'expense' AND user_id = :user_id
+                  AND created_at >= :created_at_start;
                 """),
-                {"created_at_start": start_iso},
+                {"created_at_start": start_iso, "user_id": user_id},
             ).mappings().fetchone()
 
     income_total = float(income_row["total"] if income_row else 0)
@@ -334,9 +419,9 @@ def get_summary_totals_by_filter(time_filter: str = "all_time") -> dict[str, flo
     }
 
 
-def get_summary_totals() -> dict[str, float]:
+def get_summary_totals(user_id: int) -> dict[str, float]:
     """Compute total income, total expenses, and available balance."""
-    return get_summary_totals_by_filter("all_time")
+    return get_summary_totals_by_filter(user_id, "all_time")
 
 
 # --- Monthly boundary and budget status helpers ---
@@ -357,7 +442,7 @@ def get_month_bounds_utc(now: Optional[datetime] = None) -> tuple[str, str]:
     )
 
 
-def get_monthly_spent(month_start_iso: str, next_month_start_iso: str) -> float:
+def get_monthly_spent(user_id: int, month_start_iso: str, next_month_start_iso: str) -> float:
     """Sum expense amounts within [month_start, next_month_start) using created_at (UTC ISO)."""
     with engine.begin() as conn:
         row = conn.execute(
@@ -365,10 +450,12 @@ def get_monthly_spent(month_start_iso: str, next_month_start_iso: str) -> float:
             SELECT COALESCE(SUM(amount), 0) AS total
             FROM transactions
             WHERE type = 'expense'
+              AND user_id = :user_id
               AND created_at >= :created_at_start
               AND created_at < :created_at_end;
             """),
             {
+                "user_id": user_id,
                 "created_at_start": month_start_iso,
                 "created_at_end": next_month_start_iso,
             },
@@ -377,7 +464,7 @@ def get_monthly_spent(month_start_iso: str, next_month_start_iso: str) -> float:
     return float(row["total"] if row else 0)
 
 
-def get_category_budget_statuses() -> list[dict[str, Any]]:
+def get_category_budget_statuses(user_id: int) -> list[dict[str, Any]]:
     """Return predefined categories with saved budget and current month spending."""
     month_start_iso, next_month_start_iso = get_month_bounds_utc()
 
@@ -385,9 +472,11 @@ def get_category_budget_statuses() -> list[dict[str, Any]]:
         budget_rows = conn.execute(
             text("""
             SELECT category, monthly_limit
-            FROM category_budgets
+            FROM user_category_budgets
+            WHERE user_id = :user_id
             ORDER BY category ASC;
             """),
+            {"user_id": user_id},
         ).mappings().fetchall()
 
         spent_rows = conn.execute(
@@ -395,12 +484,14 @@ def get_category_budget_statuses() -> list[dict[str, Any]]:
             SELECT category, COALESCE(SUM(amount), 0) AS spent_this_month
             FROM transactions
             WHERE type = 'expense'
+              AND user_id = :user_id
               AND created_at >= :created_at_start
               AND created_at < :created_at_end
             GROUP BY category
             ORDER BY category ASC;
             """),
             {
+                "user_id": user_id,
                 "created_at_start": month_start_iso,
                 "created_at_end": next_month_start_iso,
             },
@@ -430,7 +521,7 @@ def get_category_budget_statuses() -> list[dict[str, Any]]:
 
 
  # --- Helper: Get over-budget info for one category for the current month ---
-def get_category_budget_alert(category: str) -> Optional[dict[str, Any]]:
+def get_category_budget_alert(user_id: int, category: str) -> Optional[dict[str, Any]]:
     """Return over-budget info for one category for the current month."""
     if category not in PREDEFINED_CATEGORIES:
         return None
@@ -441,10 +532,10 @@ def get_category_budget_alert(category: str) -> Optional[dict[str, Any]]:
         budget_row = conn.execute(
             text("""
             SELECT monthly_limit
-            FROM category_budgets
-            WHERE category = :category;
+            FROM user_category_budgets
+            WHERE user_id = :user_id AND category = :category;
             """),
-            {"category": category},
+            {"user_id": user_id, "category": category},
         ).mappings().fetchone()
 
         if budget_row is None:
@@ -455,11 +546,13 @@ def get_category_budget_alert(category: str) -> Optional[dict[str, Any]]:
             SELECT COALESCE(SUM(amount), 0) AS spent_this_month
             FROM transactions
             WHERE type = 'expense'
+              AND user_id = :user_id
               AND category = :category
               AND created_at >= :created_at_start
               AND created_at < :created_at_end;
             """),
             {
+                "user_id": user_id,
                 "category": category,
                 "created_at_start": month_start_iso,
                 "created_at_end": next_month_start_iso,
@@ -510,6 +603,10 @@ def clean_credentials(creds: Credentials) -> tuple[str, str]:
     return email, creds.password
 
 
+def first_user_id(conn) -> int:
+    return conn.execute(text("SELECT MIN(id) FROM users;")).scalar_one()
+
+
 @app.post("/auth/register", status_code=201)
 def register(creds: Credentials) -> dict[str, Any]:
     email, password = clean_credentials(creds)
@@ -535,6 +632,10 @@ def register(creds: Credentials) -> dict[str, Any]:
             },
         )
         user_id = result.scalar_one()
+
+        # the very first account gets everything that was saved before logins existed
+        if user_id == first_user_id(conn):
+            claim_old_data(conn, user_id)
 
     return {"token": create_token(user_id), "email": email}
 
@@ -576,19 +677,23 @@ def root() -> dict[str, str]:
 
 
 @app.get("/summary")
-def get_summary(time_filter: str = "all_time") -> dict[str, float]:
+def get_summary(
+    time_filter: str = "all_time",
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, float]:
     """Return total income, total expenses, and available balance for the selected time filter."""
-    return get_summary_totals_by_filter(time_filter)
+    return get_summary_totals_by_filter(user["id"], time_filter)
 
 
 # --- Budget endpoints ---
 
 @app.get("/budget")
-def get_budget() -> dict[str, Optional[float]]:
-    """Return the saved global monthly budget, or None if not set."""
+def get_budget(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Optional[float]]:
+    """Return the saved monthly budget, or None if not set."""
     with engine.begin() as conn:
         row = conn.execute(
-            text("SELECT monthly_limit FROM budget WHERE id = 1;"),
+            text("SELECT monthly_limit FROM user_budgets WHERE user_id = :user_id;"),
+            {"user_id": user["id"]},
         ).mappings().fetchone()
 
     if row is None:
@@ -598,21 +703,25 @@ def get_budget() -> dict[str, Optional[float]]:
 
 
 @app.post("/budget", status_code=201)
-def set_budget(payload: BudgetSet) -> dict[str, float]:
-    """Save (insert or update) the global monthly budget."""
+def set_budget(
+    payload: BudgetSet,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, float]:
+    """Save (insert or update) the monthly budget."""
     updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     try:
         with engine.begin() as conn:
             conn.execute(
                 text("""
-                INSERT INTO budget (id, monthly_limit, updated_at)
-                VALUES (1, :monthly_limit, :updated_at)
-                ON CONFLICT(id) DO UPDATE SET
+                INSERT INTO user_budgets (user_id, monthly_limit, updated_at)
+                VALUES (:user_id, :monthly_limit, :updated_at)
+                ON CONFLICT(user_id) DO UPDATE SET
                     monthly_limit = excluded.monthly_limit,
                     updated_at = excluded.updated_at;
                 """),
                 {
+                    "user_id": user["id"],
                     "monthly_limit": float(payload.monthly_limit),
                     "updated_at": updated_at,
                 },
@@ -627,14 +736,17 @@ def set_budget(payload: BudgetSet) -> dict[str, float]:
 # --- Monthly budget status endpoint ---
 
 @app.get("/budget/status")
-def get_budget_status() -> dict[str, Optional[float] | Optional[bool]]:
-    """Return current-month spending and budget status for the saved global budget."""
+def get_budget_status(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Optional[float] | Optional[bool]]:
+    """Return current-month spending and budget status for the saved monthly budget."""
     month_start_iso, next_month_start_iso = get_month_bounds_utc()
-    spent_this_month = get_monthly_spent(month_start_iso, next_month_start_iso)
+    spent_this_month = get_monthly_spent(user["id"], month_start_iso, next_month_start_iso)
 
     with engine.begin() as conn:
         row = conn.execute(
-            text("SELECT monthly_limit FROM budget WHERE id = 1;"),
+            text("SELECT monthly_limit FROM user_budgets WHERE user_id = :user_id;"),
+            {"user_id": user["id"]},
         ).mappings().fetchone()
 
     if row is None:
@@ -658,15 +770,18 @@ def get_budget_status() -> dict[str, Optional[float] | Optional[bool]]:
 
 
 @app.get("/category-budgets")
-def get_category_budgets() -> dict[str, Any]:
+def get_category_budgets(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     """Return predefined category budgets with current month status."""
-    items = get_category_budget_statuses()
+    items = get_category_budget_statuses(user["id"])
     return {"count": len(items), "items": items}
 
 
 
 @app.post("/category-budgets", status_code=201)
-def set_category_budget(payload: CategoryBudgetSet) -> dict[str, Any]:
+def set_category_budget(
+    payload: CategoryBudgetSet,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     """Create or update a monthly budget for one predefined category."""
     category = payload.category.strip()
     if category not in PREDEFINED_CATEGORIES:
@@ -678,13 +793,14 @@ def set_category_budget(payload: CategoryBudgetSet) -> dict[str, Any]:
         with engine.begin() as conn:
             conn.execute(
                 text("""
-                INSERT INTO category_budgets (category, monthly_limit, updated_at)
-                VALUES (:category, :monthly_limit, :updated_at)
-                ON CONFLICT(category) DO UPDATE SET
+                INSERT INTO user_category_budgets (user_id, category, monthly_limit, updated_at)
+                VALUES (:user_id, :category, :monthly_limit, :updated_at)
+                ON CONFLICT(user_id, category) DO UPDATE SET
                     monthly_limit = excluded.monthly_limit,
                     updated_at = excluded.updated_at;
                 """),
                 {
+                    "user_id": user["id"],
                     "category": category,
                     "monthly_limit": float(payload.monthly_limit),
                     "updated_at": updated_at,
@@ -702,7 +818,10 @@ def set_category_budget(payload: CategoryBudgetSet) -> dict[str, Any]:
 
 # --- Delete category budget endpoint ---
 @app.delete("/category-budgets/{category_name}")
-def delete_category_budget(category_name: str) -> dict[str, str]:
+def delete_category_budget(
+    category_name: str,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, str]:
     """Delete a saved category budget."""
     category = category_name.strip()
 
@@ -712,16 +831,22 @@ def delete_category_budget(category_name: str) -> dict[str, str]:
     try:
         with engine.begin() as conn:
             row = conn.execute(
-                text("SELECT category FROM category_budgets WHERE category = :category;"),
-                {"category": category},
+                text("""
+                SELECT category FROM user_category_budgets
+                WHERE user_id = :user_id AND category = :category;
+                """),
+                {"user_id": user["id"], "category": category},
             ).mappings().fetchone()
 
             if row is None:
                 raise HTTPException(status_code=404, detail="Category budget not found")
 
             conn.execute(
-                text("DELETE FROM category_budgets WHERE category = :category;"),
-                {"category": category},
+                text("""
+                DELETE FROM user_category_budgets
+                WHERE user_id = :user_id AND category = :category;
+                """),
+                {"user_id": user["id"], "category": category},
             )
 
         return {"message": "Category budget deleted"}
@@ -731,7 +856,10 @@ def delete_category_budget(category_name: str) -> dict[str, str]:
 
 
 @app.get("/transactions")
-def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
+def list_transactions(
+    time_filter: str = "all_time",
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     """Return saved transactions for the selected time filter (latest first)."""
     start_iso = get_time_filter_start(time_filter)
 
@@ -742,8 +870,10 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
                 SELECT id, amount, category, type, note, created_at,
                        receipt_file_name, receipt_uploaded_at
                 FROM transactions
+                WHERE user_id = :user_id
                 ORDER BY created_at DESC, id DESC;
                 """),
+                {"user_id": user["id"]},
             ).mappings().fetchall()
         else:
             rows = conn.execute(
@@ -751,10 +881,10 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
                 SELECT id, amount, category, type, note, created_at,
                        receipt_file_name, receipt_uploaded_at
                 FROM transactions
-                WHERE created_at >= :created_at_start
+                WHERE user_id = :user_id AND created_at >= :created_at_start
                 ORDER BY created_at DESC, id DESC;
                 """),
-                {"created_at_start": start_iso},
+                {"user_id": user["id"], "created_at_start": start_iso},
             ).mappings().fetchall()
 
     items = [dict(r) for r in rows]
@@ -763,13 +893,16 @@ def list_transactions(time_filter: str = "all_time") -> dict[str, Any]:
 
 
 @app.delete("/transactions/{transaction_id}")
-def delete_transaction(transaction_id: int) -> dict[str, str]:
+def delete_transaction(
+    transaction_id: int,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, str]:
     """Delete one transaction. Its receipt is stored in the same row, so it goes too."""
     try:
         with engine.begin() as conn:
             result = conn.execute(
-                text("DELETE FROM transactions WHERE id = :id;"),
-                {"id": transaction_id},
+                text("DELETE FROM transactions WHERE id = :id AND user_id = :user_id;"),
+                {"id": transaction_id, "user_id": user["id"]},
             )
     except SQLAlchemyError as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
@@ -781,7 +914,10 @@ def delete_transaction(transaction_id: int) -> dict[str, str]:
 
 
 @app.post("/transactions", status_code=201)
-def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
+def create_transaction(
+    payload: TransactionCreate,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     """Create a transaction row and return the saved record."""
     now_dt = datetime.now(timezone.utc)
     created_at = now_dt.isoformat(timespec="seconds")
@@ -808,11 +944,12 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
         with engine.begin() as conn:
             result = conn.execute(
                 text("""
-                INSERT INTO transactions (amount, category, type, note, created_at)
-                VALUES (:amount, :category, :type, :note, :created_at)
+                INSERT INTO transactions (amount, category, type, note, created_at, user_id)
+                VALUES (:amount, :category, :type, :note, :created_at, :user_id)
                 RETURNING id;
                 """),
                 {
+                    "user_id": user["id"],
                     "amount": float(payload.amount),
                     "category": payload.category.strip(),
                     "type": payload.type,
@@ -839,7 +976,7 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
         budget_alert = None
 
         if payload.type == "expense":
-            budget_alert = get_category_budget_alert(payload.category.strip())
+            budget_alert = get_category_budget_alert(user["id"], payload.category.strip())
 
         return {
             "transaction": saved_transaction.model_dump(),
@@ -854,6 +991,7 @@ def create_transaction(payload: TransactionCreate) -> dict[str, Any]:
 @app.get("/categories/suggest")
 def suggest_transaction_category(
     note: str = Query(..., min_length=2, max_length=100),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Suggest a category for a store name, using the built-in list and the user's own history."""
     try:
@@ -862,10 +1000,11 @@ def suggest_transaction_category(
                 text("""
                 SELECT note, category
                 FROM transactions
-                WHERE note IS NOT NULL AND TRIM(note) <> ''
+                WHERE user_id = :user_id AND note IS NOT NULL AND TRIM(note) <> ''
                 ORDER BY id DESC
                 LIMIT 2000;
                 """),
+                {"user_id": user["id"]},
             ).fetchall()
     except SQLAlchemyError as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
@@ -880,7 +1019,11 @@ def suggest_transaction_category(
 
 # --- Convert a photo to JPEG (used by the receipt scanner) ---
 @app.post("/receipts/convert")
-def convert_receipt_image(file: UploadFile = File(...), max_side: int = 2000) -> Response:
+def convert_receipt_image(
+    file: UploadFile = File(...),
+    max_side: int = 2000,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> Response:
     """Turn a photo (like an iPhone HEIC) into a JPEG the browser can read. Nothing is saved."""
     max_side = min(max(max_side, 800), 3000)
 
@@ -898,12 +1041,16 @@ def convert_receipt_image(file: UploadFile = File(...), max_side: int = 2000) ->
 
 # --- Upload receipt endpoint ---
 @app.post("/transactions/{transaction_id}/receipt", status_code=201)
-def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[str, Any]:
+def upload_receipt(
+    transaction_id: int,
+    file: UploadFile = File(...),
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     """Save a receipt file inside the database for an existing transaction."""
     with engine.begin() as conn:
         row = conn.execute(
-            text("SELECT id FROM transactions WHERE id = :id;"),
-            {"id": transaction_id},
+            text("SELECT id FROM transactions WHERE id = :id AND user_id = :user_id;"),
+            {"id": transaction_id, "user_id": user["id"]},
         ).mappings().fetchone()
 
     if row is None:
@@ -945,7 +1092,7 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
                     receipt_uploaded_at = :receipt_uploaded_at,
                     receipt_content_type = :receipt_content_type,
                     receipt_data = :receipt_data
-                WHERE id = :id;
+                WHERE id = :id AND user_id = :user_id;
                 """),
                 {
                     "receipt_file_name": file_name,
@@ -953,6 +1100,7 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
                     "receipt_content_type": content_type,
                     "receipt_data": data,
                     "id": transaction_id,
+                    "user_id": user["id"],
                 },
             )
 
@@ -975,16 +1123,16 @@ def upload_receipt(transaction_id: int, file: UploadFile = File(...)) -> dict[st
     return {"transaction": Transaction(**dict(updated)).model_dump()}
 
 
-def read_receipt(transaction_id: int) -> tuple[bytes, str, str]:
+def read_receipt(transaction_id: int, user_id: int) -> tuple[bytes, str, str]:
     """Return (file bytes, file name, content type) or raise a 404."""
     with engine.begin() as conn:
         row = conn.execute(
             text("""
             SELECT receipt_file_name, receipt_content_type, receipt_data
             FROM transactions
-            WHERE id = :id;
+            WHERE id = :id AND user_id = :user_id;
             """),
-            {"id": transaction_id},
+            {"id": transaction_id, "user_id": user_id},
         ).mappings().fetchone()
 
     if row is None:
@@ -1002,9 +1150,12 @@ def read_receipt(transaction_id: int) -> tuple[bytes, str, str]:
 
 # --- Download receipt endpoint ---
 @app.get("/transactions/{transaction_id}/receipt")
-def get_receipt(transaction_id: int) -> Response:
+def get_receipt(
+    transaction_id: int,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> Response:
     """Return the uploaded receipt as a download."""
-    data, file_name, content_type = read_receipt(transaction_id)
+    data, file_name, content_type = read_receipt(transaction_id, user["id"])
     return Response(
         content=data,
         media_type=content_type,
@@ -1017,9 +1168,12 @@ def get_receipt(transaction_id: int) -> Response:
 
 # --- Preview receipt endpoint ---
 @app.get("/transactions/{transaction_id}/receipt/preview")
-def preview_receipt(transaction_id: int) -> Response:
+def preview_receipt(
+    transaction_id: int,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> Response:
     """Show the receipt in the browser (images and PDFs). Other types download instead."""
-    data, file_name, content_type = read_receipt(transaction_id)
+    data, file_name, content_type = read_receipt(transaction_id, user["id"])
     disposition = "inline" if can_show_inline(content_type) else "attachment"
     return Response(
         content=data,

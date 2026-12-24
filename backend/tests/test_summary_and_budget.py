@@ -8,6 +8,13 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 
+def log_in(client: TestClient, email: str = "tester@example.com") -> None:
+    """Sign up a user and make every request from this client use their login."""
+    response = client.post("/auth/register", json={"email": email, "password": "password123"})
+    assert response.status_code == 201
+    client.headers.update({"Authorization": f"Bearer {response.json()['token']}"})
+
+
 def make_client(tmp_path):
     """Create a TestClient backed by a fresh temporary SQLite DB."""
     test_db = tmp_path / "test_expenses.db"
@@ -22,7 +29,9 @@ def make_client(tmp_path):
     importlib.reload(main)
 
     main.init_db()
-    return TestClient(main.app)
+    client = TestClient(main.app)
+    log_in(client)
+    return client
 
 
 def create_txn(client: TestClient, amount: float, category: str, txn_type: str, note=None):
