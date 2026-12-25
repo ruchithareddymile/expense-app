@@ -5,6 +5,7 @@ import AskMoney from './components/AskMoney'
 import LoginScreen from './components/LoginScreen'
 import { CATEGORIES } from './constants'
 import CategoryBudgetsSection from './components/CategoryBudgetsSection'
+import InsightsTabs from './components/InsightsTabs'
 import MonthlyBudgetSection from './components/MonthlyBudgetSection'
 import SpendingVisualization from './components/SpendingVisualization'
 import TransactionForm from './components/TransactionForm'
@@ -27,9 +28,9 @@ const primaryNavigationItems = [
   { label: 'Home', icon: 'home', view: 'home' },
   { label: 'Transactions', icon: 'transactions', view: 'transactions' },
   { label: 'Add', icon: 'add', view: 'add', isAdd: true },
-  { label: 'Budgets', icon: 'budgets', view: 'budgets' },
   { label: 'Ask', icon: 'ask', view: 'ask' },
-  { label: 'Stats', icon: 'stats', view: 'visualization' },
+  // Budgets and spending charts share one tab, so Add sits exactly in the middle
+  { label: 'Insights', icon: 'stats', view: 'visualization', views: ['visualization', 'budgets'] },
 ]
 
 function OutlineIcon({ name }) {
@@ -94,7 +95,7 @@ function PrimaryNavigation({ activeView, onNavigate }) {
     <nav className="primary-navigation" aria-label="Primary navigation">
       <div className="primary-navigation-list">
         {primaryNavigationItems.map((item) => {
-          const isActive = activeView === item.view
+          const isActive = item.views ? item.views.includes(activeView) : activeView === item.view
 
           return (
             <button
@@ -617,23 +618,6 @@ function ExpenseApp({ email, isDemo, onLogout }) {
     return [...CATEGORIES, ...extra.sort()]
   }, [items])
 
-  const expenseChartData = useMemo(() => {
-    const totals = {}
-
-    items.forEach((item) => {
-      if (item.type !== 'expense') return
-      const categoryName = item.category || 'Other'
-      totals[categoryName] = (totals[categoryName] || 0) + Number(item.amount || 0)
-    })
-
-    return Object.entries(totals)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-  }, [items])
-
-  const totalChartAmount = expenseChartData.reduce((sum, item) => sum + item.value, 0)
-  const topChartCategory = expenseChartData.length > 0 ? expenseChartData[0].name : '—'
-
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -698,7 +682,8 @@ function ExpenseApp({ email, isDemo, onLogout }) {
           </div>
         ) : activeView === 'budgets' ? (
           <div className="page-view">
-            <h2 className="page-header">Budgets</h2>
+            <h2 className="page-header">Insights</h2>
+            <InsightsTabs activeView={activeView} setActiveView={setActiveView} />
             <MonthlyBudgetSection
               budgetStatus={budgetStatus}
               currentMonthName={currentMonthName}
@@ -749,13 +734,9 @@ function ExpenseApp({ email, isDemo, onLogout }) {
           </div>
         ) : (
           <div className="page-view">
-            <h2 className="page-header">Stats</h2>
-            <SpendingVisualization
-              expenseChartData={expenseChartData}
-              setActiveView={setActiveView}
-              topChartCategory={topChartCategory}
-              totalChartAmount={totalChartAmount}
-            />
+            <h2 className="page-header">Insights</h2>
+            <InsightsTabs activeView={activeView} setActiveView={setActiveView} />
+            <SpendingVisualization />
           </div>
         )}
       </main>

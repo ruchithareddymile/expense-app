@@ -38,6 +38,7 @@ from ask import answer_question, ask_groq
 from auth import create_token, hash_password, read_token, verify_password
 from category_model import suggest_category, warm_up
 from database import make_engine
+from stats import PERIODS, build_stats
 
 # lets Pillow open iPhone HEIC photos
 register_heif_opener()
@@ -1165,6 +1166,29 @@ def groq_allowed_now() -> bool:
         return False
     groq_usage["count"] += 1
     return True
+
+
+@app.get("/stats")
+def get_stats(
+    period: str = "this_month",
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Numbers for the Insights page: totals, spending by category and the last six months."""
+    if period not in PERIODS:
+        raise HTTPException(status_code=400, detail="Unknown period")
+
+    with engine.begin() as conn:
+        rows = conn.execute(
+            text("""
+            SELECT amount, category, type, created_at
+            FROM transactions
+            WHERE user_id = :user_id;
+            """),
+            {"user_id": user["id"]},
+        ).mappings().fetchall()
+
+    today = datetime.now(timezone.utc).date()
+    return build_stats([dict(r) for r in rows], today, period)
 
 
 @app.post("/ask")
