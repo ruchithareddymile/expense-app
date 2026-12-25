@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 import { clearSession, getSession } from './auth'
+import AskMoney from './components/AskMoney'
 import LoginScreen from './components/LoginScreen'
 import { CATEGORIES } from './constants'
 import CategoryBudgetsSection from './components/CategoryBudgetsSection'
@@ -27,6 +28,7 @@ const primaryNavigationItems = [
   { label: 'Transactions', icon: 'transactions', view: 'transactions' },
   { label: 'Add', icon: 'add', view: 'add', isAdd: true },
   { label: 'Budgets', icon: 'budgets', view: 'budgets' },
+  { label: 'Ask', icon: 'ask', view: 'ask' },
   { label: 'Stats', icon: 'stats', view: 'visualization' },
 ]
 
@@ -50,6 +52,12 @@ function OutlineIcon({ name }) {
         <circle cx="12" cy="12" r="8" />
         <circle cx="12" cy="12" r="3" />
         <path d="m14.2 9.8 5-5" />
+      </>
+    ),
+    ask: (
+      <>
+        <path d="M4 5h16v11H9l-5 4V5Z" />
+        <path d="M8.5 10h7" />
       </>
     ),
     stats: (
@@ -320,6 +328,7 @@ function ExpenseApp({ email, isDemo, onLogout }) {
   const [newBudgetCategory, setNewBudgetCategory] = useState('')
   const [newBudgetLimit, setNewBudgetLimit] = useState('')
   const [activeView, setActiveView] = useState('home')
+  const [askMessages, setAskMessages] = useState([])
   const [returnView, setReturnView] = useState(null)
   const currentMonthName = new Date().toLocaleString('en-US', { month: 'long' })
   const currentDate = new Date().toLocaleDateString('en-US', {
@@ -709,6 +718,11 @@ function ExpenseApp({ email, isDemo, onLogout }) {
               setShowAddCategoryBudget={setShowAddCategoryBudget}
               showAddCategoryBudget={showAddCategoryBudget}
             />
+          </div>
+        ) : activeView === 'ask' ? (
+          <div className="page-view">
+            <h2 className="page-header">Ask your money</h2>
+            <AskMoney messages={askMessages} setMessages={setAskMessages} />
           </div>
         ) : activeView === 'add' ? (
           <div className="page-view">

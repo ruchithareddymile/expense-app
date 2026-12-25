@@ -249,3 +249,17 @@ export async function deleteCategoryBudget(categoryName) {
 
   return parseEmptyOrJsonResponse(res, 'DELETE /category-budgets failed')
 }
+// Asks a plain-English question about the logged in user's own transactions.
+export async function askMoney(question) {
+  const res = await apiFetch(`${API_BASE}/ask`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+  })
+
+  if (!res.ok) {
+    throw new Error('I could not answer that right now. Please try again.')
+  }
+
+  return res.json()
+}

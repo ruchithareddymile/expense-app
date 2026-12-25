@@ -34,6 +34,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.exc import SQLAlchemyError
 
+from ask import answer_question, ask_groq
 from auth import create_token, hash_password, read_token, verify_password
 from category_model import suggest_category, warm_up
 from database import make_engine
@@ -129,6 +130,10 @@ class Credentials(BaseModel):
 # Budget models
 class BudgetSet(BaseModel):
     monthly_limit: float = Field(..., gt=0)
+
+
+class AskQuestion(BaseModel):
+    question: str = Field(..., min_length=1, max_length=200)
 
 
 class CategoryBudgetSet(BaseModel):
@@ -1143,6 +1148,55 @@ def create_transaction(
 
 
 # --- Suggest a category from a store name or note ---
+# "Ask your money" uses Groq (free tier) to understand the question when
+# GROQ_API_KEY is set. Without it, or when Groq fails, simple rules are used.
+# The free tier has a small daily limit, so we stop calling Groq after
+# GROQ_DAILY_LIMIT questions a day and use the rules for the rest of the day.
+groq_usage = {"day": None, "count": 0}
+
+
+def groq_allowed_now() -> bool:
+    limit = int(os.getenv("GROQ_DAILY_LIMIT", "60"))
+    today = datetime.now(timezone.utc).date()
+    if groq_usage["day"] != today:
+        groq_usage["day"] = today
+        groq_usage["count"] = 0
+    if groq_usage["count"] >= limit:
+        return False
+    groq_usage["count"] += 1
+    return True
+
+
+@app.post("/ask")
+def ask_your_money(
+    body: AskQuestion,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Answer a plain-English question about the logged in user's own transactions."""
+    with engine.begin() as conn:
+        rows = conn.execute(
+            text("""
+            SELECT id, amount, category, type, note, created_at
+            FROM transactions
+            WHERE user_id = :user_id
+            ORDER BY created_at DESC, id DESC
+            LIMIT 5000;
+            """),
+            {"user_id": user["id"]},
+        ).mappings().fetchall()
+    rows = [dict(r) for r in rows]
+
+    def understand_with_groq(question: str, categories: list[str], today):
+        api_key = os.getenv("GROQ_API_KEY")
+        if not api_key or not groq_allowed_now():
+            return None
+        model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+        return ask_groq(question, categories, today, api_key, model)
+
+    today = datetime.now(timezone.utc).date()
+    return answer_question(body.question.strip(), rows, today, groq=understand_with_groq)
+
+
 @app.get("/categories/suggest")
 def suggest_transaction_category(
     note: str = Query(..., min_length=2, max_length=100),
