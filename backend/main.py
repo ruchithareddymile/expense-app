@@ -3,7 +3,10 @@ from __future__ import annotations
 import mimetypes
 import os
 import re
+import secrets
 import threading
+import time
+from collections import deque
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -163,6 +166,8 @@ users_table = Table(
     Column("email", Text, nullable=False, unique=True),
     Column("password_hash", Text, nullable=False),
     Column("created_at", Text, nullable=False),
+    # 1 for the throwaway accounts made by the "Try the demo" button
+    Column("is_demo", Integer, nullable=False, server_default="0"),
 )
 
 transactions_table = Table(
@@ -255,11 +260,14 @@ def init_db() -> None:
 
 
 def add_missing_user_column() -> None:
-    """Old databases have no user_id on transactions, so add it by hand."""
+    """Old databases have no user_id on transactions or is_demo on users, so add them by hand."""
     existing = {col["name"] for col in inspect(engine).get_columns("transactions")}
+    existing_user_columns = {col["name"] for col in inspect(engine).get_columns("users")}
     with engine.begin() as conn:
         if "user_id" not in existing:
             conn.execute(text("ALTER TABLE transactions ADD COLUMN user_id INTEGER"))
+        if "is_demo" not in existing_user_columns:
+            conn.execute(text("ALTER TABLE users ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0"))
         conn.execute(
             text("CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions (user_id)")
         )
@@ -587,13 +595,13 @@ def get_current_user(
 
     with engine.begin() as conn:
         row = conn.execute(
-            text("SELECT id, email FROM users WHERE id = :id;"),
+            text("SELECT id, email, is_demo FROM users WHERE id = :id;"),
             {"id": user_id},
         ).mappings().fetchone()
 
     if row is None:
         raise HTTPException(status_code=401, detail="Please log in")
-    return {"id": row["id"], "email": row["email"]}
+    return {"id": row["id"], "email": row["email"], "is_demo": bool(row["is_demo"])}
 
 
 def clean_credentials(creds: Credentials) -> tuple[str, str]:
@@ -660,7 +668,142 @@ def login(creds: Credentials) -> dict[str, Any]:
 
 @app.get("/auth/me")
 def me(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    return {"email": user["email"]}
+    return {"email": user["email"], "demo": user["is_demo"]}
+
+
+# --- Demo mode: a throwaway account with sample data, so anyone can try the app ---
+DEMO_LIFETIME_HOURS = 24
+DEMO_MAX_PER_HOUR = 60  # across all visitors, so nobody can fill the free database
+DEMO_MAX_TRANSACTIONS = 100  # for one demo account
+demo_started_at: deque[float] = deque()
+
+# (days ago, type, amount, category, note). Spread over about two months, so the
+# time filters, the charts and the budgets all have something to show.
+DEMO_TRANSACTIONS = [
+    (1, "expense", 6.75, "Food", "Starbucks"),
+    (2, "expense", 62.40, "Groceries", "Trader Joe's"),
+    (3, "expense", 15.49, "Entertainment", "Netflix"),
+    (4, "expense", 38.20, "Transport", "Shell"),
+    (5, "expense", 24.90, "Food", "Chipotle"),
+    (6, "expense", 54.10, "Groceries", "Walmart"),
+    (8, "income", 1800.00, "Pay", "Paycheck"),
+    (9, "expense", 79.99, "Utilities", "Electric bill"),
+    (10, "expense", 45.00, "Health", "CVS"),
+    (12, "expense", 32.60, "Shopping", "Target"),
+    (14, "expense", 1100.00, "Rent", "December rent"),
+    (16, "expense", 58.30, "Groceries", "Patel Brothers"),
+    (19, "expense", 19.80, "Food", "McDonald's"),
+    (23, "income", 1800.00, "Pay", "Paycheck"),
+    (27, "expense", 60.00, "Internet", "Comcast"),
+    (31, "expense", 41.75, "Transport", "Uber"),
+    (35, "expense", 1100.00, "Rent", "November rent"),
+    (38, "expense", 71.20, "Groceries", "Whole Foods"),
+    (44, "income", 1800.00, "Pay", "Paycheck"),
+    (47, "expense", 27.40, "Food", "Panera"),
+    (52, "expense", 88.00, "Shopping", "Amazon"),
+    (58, "expense", 52.35, "Groceries", "Aldi"),
+]
+DEMO_MONTHLY_BUDGET = 2200.0
+DEMO_CATEGORY_BUDGETS = {"Food": 90.0, "Groceries": 220.0, "Entertainment": 60.0}
+
+
+def delete_old_demo_accounts(conn) -> None:
+    """Remove demo accounts older than a day, together with their data."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=DEMO_LIFETIME_HOURS)).isoformat(
+        timespec="seconds"
+    )
+    old_ids = "SELECT id FROM users WHERE is_demo = 1 AND created_at < :cutoff"
+    for table in ("transactions", "user_budgets", "user_category_budgets"):
+        conn.execute(text(f"DELETE FROM {table} WHERE user_id IN ({old_ids});"), {"cutoff": cutoff})
+    conn.execute(text("DELETE FROM users WHERE is_demo = 1 AND created_at < :cutoff;"), {"cutoff": cutoff})
+
+
+def demo_allowed_now() -> bool:
+    """True if fewer than DEMO_MAX_PER_HOUR demos were started in the last hour."""
+    now = time.monotonic()
+    while demo_started_at and now - demo_started_at[0] > 3600:
+        demo_started_at.popleft()
+    if len(demo_started_at) >= DEMO_MAX_PER_HOUR:
+        return False
+    demo_started_at.append(now)
+    return True
+
+
+@app.post("/auth/demo", status_code=201)
+def start_demo() -> dict[str, Any]:
+    """Make a new demo account filled with sample data and log it in."""
+    if not demo_allowed_now():
+        raise HTTPException(
+            status_code=429,
+            detail="Lots of people are trying the demo right now. Please try again in a little while.",
+        )
+
+    now_dt = datetime.now(timezone.utc)
+    email = f"demo-{secrets.token_hex(6)}@demo.invalid"
+
+    with engine.begin() as conn:
+        delete_old_demo_accounts(conn)
+
+        user_id = conn.execute(
+            text("""
+            INSERT INTO users (email, password_hash, created_at, is_demo)
+            VALUES (:email, :password_hash, :created_at, 1)
+            RETURNING id;
+            """),
+            {
+                "email": email,
+                # nobody knows this password, so the account can only be used through the demo button
+                "password_hash": hash_password(secrets.token_urlsafe(24)),
+                "created_at": now_dt.isoformat(timespec="seconds"),
+            },
+        ).scalar_one()
+
+        for days_ago, txn_type, amount, category, note in DEMO_TRANSACTIONS:
+            day = (now_dt - timedelta(days=days_ago)).replace(
+                hour=12, minute=0, second=0, microsecond=0
+            )
+            conn.execute(
+                text("""
+                INSERT INTO transactions (amount, category, type, note, created_at, user_id)
+                VALUES (:amount, :category, :type, :note, :created_at, :user_id);
+                """),
+                {
+                    "amount": amount,
+                    "category": category,
+                    "type": txn_type,
+                    "note": note,
+                    "created_at": day.isoformat(timespec="seconds"),
+                    "user_id": user_id,
+                },
+            )
+
+        updated_at = now_dt.isoformat(timespec="seconds")
+        conn.execute(
+            text("""
+            INSERT INTO user_budgets (user_id, monthly_limit, updated_at)
+            VALUES (:user_id, :monthly_limit, :updated_at);
+            """),
+            {"user_id": user_id, "monthly_limit": DEMO_MONTHLY_BUDGET, "updated_at": updated_at},
+        )
+        for category, limit in DEMO_CATEGORY_BUDGETS.items():
+            conn.execute(
+                text("""
+                INSERT INTO user_category_budgets (user_id, category, monthly_limit, updated_at)
+                VALUES (:user_id, :category, :monthly_limit, :updated_at);
+                """),
+                {
+                    "user_id": user_id,
+                    "category": category,
+                    "monthly_limit": limit,
+                    "updated_at": updated_at,
+                },
+            )
+
+    return {
+        "token": create_token(user_id, days=1),
+        "email": "Demo visitor",
+        "demo": True,
+    }
 
 
 @app.on_event("startup")
@@ -922,6 +1065,18 @@ def create_transaction(
     now_dt = datetime.now(timezone.utc)
     created_at = now_dt.isoformat(timespec="seconds")
 
+    if user["is_demo"]:
+        with engine.begin() as conn:
+            saved_count = conn.execute(
+                text("SELECT COUNT(*) FROM transactions WHERE user_id = :user_id;"),
+                {"user_id": user["id"]},
+            ).scalar_one()
+        if saved_count >= DEMO_MAX_TRANSACTIONS:
+            raise HTTPException(
+                status_code=403,
+                detail="The demo is limited to 100 transactions. Create an account to add more.",
+            )
+
     if payload.date:
         try:
             chosen_day = datetime.strptime(payload.date, "%Y-%m-%d").date()
@@ -1047,6 +1202,12 @@ def upload_receipt(
     user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Save a receipt file inside the database for an existing transaction."""
+    if user["is_demo"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Receipts are not saved in the demo. Create an account to keep your receipts.",
+        )
+
     with engine.begin() as conn:
         row = conn.execute(
             text("SELECT id FROM transactions WHERE id = :id AND user_id = :user_id;"),

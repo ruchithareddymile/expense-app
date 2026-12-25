@@ -38,7 +38,7 @@ def test_register_gives_a_token_that_works(tmp_path: Path):
 
     me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert me.status_code == 200
-    assert me.json() == {"email": "ruchitha@example.com"}
+    assert me.json() == {"email": "ruchitha@example.com", "demo": False}
 
 
 def test_password_is_not_saved_as_plain_text(tmp_path: Path):
