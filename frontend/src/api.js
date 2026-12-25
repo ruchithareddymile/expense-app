@@ -263,3 +263,15 @@ export async function askMoney(question) {
 
   return res.json()
 }
+
+// Numbers for the Insights page. period is one of: this_month, last_month,
+// last_3_months, this_year, all_time.
+export async function fetchStats(period) {
+  const res = await apiFetch(`${API_BASE}/stats?period=${encodeURIComponent(period)}`)
+
+  if (!res.ok) {
+    throw new Error('Could not load your stats. Please try again.')
+  }
+
+  return res.json()
+}
