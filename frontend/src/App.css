@@ -98,7 +98,7 @@ body {
 
 .primary-navigation-list {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   align-items: center;
   gap: 4px;
 }
@@ -1458,4 +1458,151 @@ button.receipt-link {
   font-size: 0.8rem;
   line-height: 1.4;
   text-align: center;
+}
+
+/* Ask your money */
+
+.ask-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ask-intro {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.ask-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ask-example {
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 9px 14px;
+  background: var(--color-card-bg);
+  color: var(--color-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  box-shadow: none;
+}
+
+.ask-example:hover:not(:disabled) {
+  background: var(--color-page-bg);
+  color: var(--color-primary);
+}
+
+.ask-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ask-message {
+  max-width: 92%;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 11px 14px;
+  background: var(--color-card-bg);
+  box-shadow: var(--shadow-card);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.ask-message p {
+  margin: 0;
+}
+
+.ask-message-user {
+  align-self: flex-end;
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.ask-message-bot {
+  align-self: flex-start;
+}
+
+.ask-message-failed {
+  border-color: #e8b9b7;
+  background: #fdf1f0;
+  color: #8a3b38;
+}
+
+.ask-thinking {
+  color: var(--color-muted);
+}
+
+.ask-breakdown,
+.ask-transactions ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-breakdown li,
+.ask-transactions li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--color-inner-border);
+  padding: 6px 0;
+  font-size: 0.84rem;
+}
+
+.ask-transactions {
+  margin-top: 10px;
+  font-size: 0.84rem;
+}
+
+.ask-transactions summary {
+  color: var(--color-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ask-transaction-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ask-transactions [data-type="income"] {
+  color: #438360;
+}
+
+.ask-transactions [data-type="expense"] {
+  color: #b75e5b;
+}
+
+.ask-source {
+  margin: 10px 0 0;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+
+.ask-form {
+  display: flex;
+  gap: 8px;
+}
+
+.ask-form input {
+  min-width: 0;
+  flex: 1 1 auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 0.92rem;
+}
+
+.ask-form button {
+  flex: 0 0 auto;
+  border-radius: 12px;
+  padding: 12px 20px;
 }
