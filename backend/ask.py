@@ -374,7 +374,7 @@ def ask_groq(
         return None
 
 
-def check_plan(plan: Any, categories: list[str]) -> Optional[dict[str, Any]]:
+def check_plan(plan: Any, categories: list[str], question: str = "") -> Optional[dict[str, Any]]:
     """Make sure a plan from the AI is safe to use. Returns a clean plan, or None to fall back to rules."""
     if not isinstance(plan, dict):
         return None
@@ -402,6 +402,20 @@ def check_plan(plan: Any, categories: list[str]) -> Optional[dict[str, Any]]:
             return None
         clean_categories.append(by_lower[name.lower()])
 
+    # The AI sometimes lists every category when none was named. That means "no category".
+    if len(categories) > 1 and len(set(clean_categories)) == len(categories):
+        clean_categories = []
+
+    # Keep the categories the question really names. If it names none, the AI is reading a
+    # word like "lunch" as Food: keep that, but remember it so the answer can say so.
+    named = find_categories(question.lower(), categories) if question else []
+    named_in_plan = [c for c in clean_categories if c in named]
+    guessed_categories: list[str] = []
+    if named_in_plan:
+        clean_categories = named_in_plan
+    elif clean_categories:
+        guessed_categories = list(clean_categories)
+
     merchant = plan.get("merchant")
     if merchant is not None and not isinstance(merchant, str):
         return None
@@ -419,6 +433,7 @@ def check_plan(plan: Any, categories: list[str]) -> Optional[dict[str, Any]]:
         "intent": intent,
         "type": plan_type,
         "categories": clean_categories,
+        "guessed_categories": guessed_categories,
         "merchant": merchant,
         "period": period,
     }
@@ -577,6 +592,14 @@ def write_answer(plan: dict[str, Any], facts: dict[str, Any], label: str) -> str
     )
 
 
+def guess_note(plan: dict[str, Any]) -> str:
+    """When the AI read a word like 'lunch' as a category, say so, so the user can check."""
+    guessed = plan.get("guessed_categories") or []
+    if not guessed:
+        return ""
+    return f" (I took your question to mean {' and '.join(guessed)}.)"
+
+
 # ---------- putting it together ----------
 
 
@@ -596,7 +619,7 @@ def answer_question(
     plan = None
     source = "rules"
     if groq is not None:
-        plan = check_plan(groq(question, categories, today), categories)
+        plan = check_plan(groq(question, categories, today), categories, question)
         if plan is not None:
             source = "ai"
     if plan is None:
@@ -646,7 +669,7 @@ def answer_question(
         total = facts["total"]
 
     return {
-        "answer": write_answer(plan, facts, label),
+        "answer": write_answer(plan, facts, label) + guess_note(plan),
         "understood": True,
         "source": source,
         "total": total,

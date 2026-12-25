@@ -173,12 +173,47 @@ def test_a_bad_plan_from_the_ai_falls_back_to_the_rules():
         assert result["total"] == 46.75
 
 
+def test_an_ai_plan_that_lists_every_category_means_no_category():
+    every = ["Entertainment", "Food", "Groceries", "Salary"]
+
+    def fake_groq(question, categories, today):
+        return {"intent": "biggest", "type": "expense", "categories": every,
+                "period": {"kind": "this_year"}}
+
+    result = ask("what was my biggest expense this year", groq=fake_groq)
+    assert result["source"] == "ai"
+    assert result["total"] == 85.10
+    assert " and Food and " not in result["answer"]
+
+
+def test_only_the_categories_the_question_names_are_kept():
+    def fake_groq(question, categories, today):
+        return {"intent": "total", "type": "expense", "categories": ["Food", "Groceries"],
+                "period": {"kind": "all_time"}}
+
+    result = ask("how much did I spend on food", groq=fake_groq)
+    assert result["total"] == 76.75
+    assert "Groceries" not in result["answer"]
+
+
+def test_a_category_the_ai_guessed_is_pointed_out():
+    def fake_groq(question, categories, today):
+        return {"intent": "total", "type": "expense", "categories": ["Entertainment"],
+                "period": {"kind": "all_time"}}
+
+    result = ask("how much on movies and shows", groq=fake_groq)
+    assert result["total"] == 15.49
+    assert "I took your question to mean Entertainment" in result["answer"]
+
+
 def test_check_plan_cleans_up_the_category_spelling():
     plan = check_plan(
         {"intent": "total", "categories": ["GROCERIES"], "period": {"kind": "all_time"}},
         ["Groceries", "Food"],
+        "how much on groceries",
     )
     assert plan["categories"] == ["Groceries"]
+    assert plan["guessed_categories"] == []
 
 
 def test_the_ai_can_say_a_question_is_not_supported():
