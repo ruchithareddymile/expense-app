@@ -44,6 +44,24 @@ async function sendCredentials(path, email, password) {
   return res.json()
 }
 
+// Makes a throwaway account filled with sample data, so anyone can try the app.
+export async function startDemo() {
+  const res = await fetch(`${API_BASE}/auth/demo`, { method: 'POST' })
+
+  if (!res.ok) {
+    let message = 'The demo could not start. Please try again.'
+    try {
+      const body = await res.json()
+      if (typeof body.detail === 'string') message = body.detail
+    } catch {
+      // keep the general message
+    }
+    throw new Error(message)
+  }
+
+  return res.json()
+}
+
 export function signUp(email, password) {
   return sendCredentials('/auth/register', email, password)
 }

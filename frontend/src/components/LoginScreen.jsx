@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { logIn, signUp } from '../api'
+import { logIn, signUp, startDemo } from '../api'
 import { saveSession } from '../auth'
 
 function LoginScreen({ notice, onLoggedIn }) {
@@ -27,6 +27,21 @@ function LoginScreen({ notice, onLoggedIn }) {
       onLoggedIn(session)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
+      setBusy(false)
+    }
+  }
+
+  async function handleDemo() {
+    setError('')
+    setBusy(true)
+
+    try {
+      const result = await startDemo()
+      const session = { token: result.token, email: result.email, demo: true }
+      saveSession(session)
+      onLoggedIn(session)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The demo could not start.')
       setBusy(false)
     }
   }
@@ -88,6 +103,16 @@ function LoginScreen({ notice, onLoggedIn }) {
             {isSignUp ? 'I already have an account' : 'Create an account'}
           </button>
         </form>
+
+        <div className="auth-card">
+          <h2>Just looking around?</h2>
+          <span className="auth-notice">
+            Try the app with sample data. No sign up needed. Your changes are deleted after a day.
+          </span>
+          <button type="button" onClick={handleDemo} disabled={busy}>
+            {busy ? 'Please wait…' : 'Try the demo'}
+          </button>
+        </div>
       </main>
     </div>
   )

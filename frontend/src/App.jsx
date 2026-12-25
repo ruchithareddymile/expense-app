@@ -293,7 +293,7 @@ function todayString() {
   return `${now.getFullYear()}-${month}-${day}`
 }
 
-function ExpenseApp({ email, onLogout }) {
+function ExpenseApp({ email, isDemo, onLogout }) {
   const [type, setType] = useState('expense')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
@@ -455,7 +455,8 @@ function ExpenseApp({ email, onLogout }) {
       const savedTransaction = data?.transaction ?? null
       const budgetAlert = data?.budget_alert ?? null
 
-      if (receiptFile && savedTransaction?.id) {
+      // the demo does not keep receipts, but the scanner still works on them
+      if (receiptFile && savedTransaction?.id && !isDemo) {
         await uploadReceipt(savedTransaction.id, receiptFile)
       }
 
@@ -631,13 +632,23 @@ function ExpenseApp({ email, onLogout }) {
           <h1 className="app-title">Where’d-it-go?</h1>
           <p className="app-subtitle">A Simple Income and Expense Tracker</p>
           <div className="app-user">
-            <span>{email}</span>
+            <span>{isDemo ? 'Demo account' : email}</span>
             <button type="button" onClick={onLogout}>
-              Log out
+              {isDemo ? 'Leave demo' : 'Log out'}
             </button>
           </div>
         </div>
       </header>
+
+      {isDemo ? (
+        <div className="demo-banner">
+          You are trying the demo with sample data. It is deleted after a day and receipts are not
+          saved.{' '}
+          <button type="button" className="auth-switch" onClick={onLogout}>
+            Create your own account
+          </button>
+        </div>
+      ) : null}
 
       <PrimaryNavigation activeView={activeView} onNavigate={navigateToView} />
 
@@ -707,6 +718,7 @@ function ExpenseApp({ email, onLogout }) {
               category={category}
               categories={allCategories}
               handleSubmit={handleSubmit}
+              isDemo={isDemo}
               isFormValid={isFormValid}
               date={date}
               note={note}
@@ -763,7 +775,14 @@ function App() {
   }
 
   // the key starts the app fresh when a different person logs in
-  return <ExpenseApp key={session.email} email={session.email} onLogout={handleLogout} />
+  return (
+    <ExpenseApp
+      key={session.email}
+      email={session.email}
+      isDemo={Boolean(session.demo)}
+      onLogout={handleLogout}
+    />
+  )
 }
 
 export default App

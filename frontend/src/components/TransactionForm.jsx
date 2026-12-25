@@ -10,6 +10,7 @@ function TransactionForm({
   category,
   categories,
   handleSubmit,
+  isDemo,
   isFormValid,
   date,
   note,
@@ -233,6 +234,11 @@ function TransactionForm({
           {receiptFile ? (
             <span style={{ fontSize: 12, opacity: 0.7 }}>
               Selected: {receiptFile.name}
+            </span>
+          ) : null}
+          {isDemo ? (
+            <span style={{ fontSize: 12, opacity: 0.7, fontWeight: 400 }}>
+              In the demo you can scan a receipt to fill in the form, but the photo is not saved.
             </span>
           ) : null}
         </label>

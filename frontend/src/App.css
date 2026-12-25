@@ -1446,3 +1446,16 @@ button.receipt-link {
   font-size: 0.75rem;
   cursor: pointer;
 }
+
+/* the notice at the top while someone is trying the demo */
+.demo-banner {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #e5e0e7;
+  border-radius: 12px;
+  background: #f8f5f7;
+  color: #5b5571;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: center;
+}
